@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>ROCK 5T KDE Build Trace - RSDK</title>
+<link rel="stylesheet" href="rock5t-build-trace.css">
+</head>
+<body>
+
+<!-- Topbar -->
+<div class="topbar">
+  <h1>RSDK <span data-zh="构建追踪" data-en="Build Trace">构建追踪</span></h1>
+  <div class="topbar-right">
+    <button onclick="expandAll()" data-zh="全部展开" data-en="Expand All">全部展开</button>
+    <button onclick="collapseAll()" data-zh="全部折叠" data-en="Collapse All">全部折叠</button>
+    <button id="tb" onclick="toggleTheme()">&#9728; Light</button>
+    <button id="lb" onclick="toggleLang()">EN</button>
+    <a href="index.html" style="color:var(--text2);font-size:.82em;text-decoration:none;padding:5px 10px;border:1px solid var(--border);border-radius:6px">&larr; <span data-zh="返回架构文档" data-en="Back to Architecture">返回架构文档</span></a>
+  </div>
+</div>
+<div class="progress-track"><div class="progress-bar" id="pbar"></div></div>
+
+<div class="content">
+
+<!-- Hero -->
+<div class="hero">
+  <h2>ROCK 5T &middot; Bookworm &middot; KDE</h2>
+  <p data-zh="以 rsdk build rock-5t 为例，逐步追踪从命令输入到可烧录镜像输出的完整构建过程" data-en="Step-by-step trace of the complete build process from command input to flashable image output, using rsdk build rock-5t as example">以 rsdk build rock-5t 为例，逐步追踪从命令输入到可烧录镜像输出的完整构建过程</p>
+  <div class="hero-meta">
+    <span class="hero-tag t1">SoC: RK3588</span>
+    <span class="hero-tag t2">Family: Rockchip</span>
+    <span class="hero-tag t3">Firmware: U-Boot</span>
+    <span class="hero-tag t4">Partition: GPT</span>
+  </div>
+</div>
+
+<!-- ============================== TIMELINE ============================== -->
+<div class="timeline">
+
+<!-- ========== STEP 1: Entry ========== -->
+<div class="step" id="s1">
+  <div class="step-marker phase-entry">1</div>
+  <div class="step-card open">
+    <div class="step-header">
+      <div class="step-title">
+        <h3 data-zh="命令入口与子命令分发" data-en="Command Entry & Subcommand Dispatch">命令入口与子命令分发</h3>
+        <div class="subtitle" data-zh="用户输入 rsdk build rock-5t，入口脚本识别并分发到 rsdk-build" data-en="User enters rsdk build rock-5t, entry script identifies and dispatches to rsdk-build">用户输入 rsdk build rock-5t，入口脚本识别并分发到 rsdk-build</div>
+      </div>
+      <span class="step-file">src/bin/rsdk</span>
+      <span class="step-arrow">&#9654;</span>
+    </div>
+    <div class="step-body"><div class="step-body-inner">
+      <div class="info-box exec">
+        <strong data-zh="执行命令：" data-en="Execute command: ">执行命令：</strong><code>$ rsdk build rock-5t</code>
+      </div>
+      <div class="code"><div class="code-head"><span>src/bin/rsdk</span><button class="cp" onclick="cp(this)">Copy</button></div>
+<pre><span class="fn">main</span>() {
+    <span class="kw">local</span> SCRIPT_DIR
+    SCRIPT_DIR=<span class="s">"$(dirname "$(realpath "$0")")"</span>
+    <span class="kw">source</span> <span class="s">"$SCRIPT_DIR/../lib/rsdk/utils.sh"</span>     <span class="cm"># 加载错误处理、sudo 封装</span>
+
+    <span class="kw">local</span> SUBCOMMAND=<span class="s">"${1:-tui}"</span>                   <span class="cm"># $1 = "build"</span>
+    <span class="kw">shift</span>                                         <span class="cm"># 剩余参数: "rock-5t"</span>
+
+    <span class="cm"># 查找 src/libexec/rsdk/rsdk-build</span>
+    <span class="kw">if</span> [[ -e <span class="s">"$SCRIPT_DIR/../libexec/rsdk/rsdk-$SUBCOMMAND"</span> ]]; <span class="kw">then</span>
+        <span class="s">"$SCRIPT_DIR/../libexec/rsdk/rsdk-$SUBCOMMAND"</span> <span class="s">"$@"</span>
+            <span class="cm"># → 执行 rsdk-build "rock-5t"</span>
+    <span class="kw">fi</span>
+}</pre></div>
+      <div class="info-box resolve">
+        <strong data-zh="解析链：" data-en="Resolution chain: ">解析链：</strong>
+        <code>rsdk build rock-5t</code> &rarr; <code>SUBCOMMAND="build"</code> &rarr; <code>rsdk-build "rock-5t"</code>
+      </div>
+    </div></div>
+  </div>
+</div>
+
+<!-- ========== STEP 2: Option Parsing ========== -->
+<div class="step" id="s2">
+  <div class="step-marker phase-entry">2</div>
+  <div class="step-card">
+    <div class="step-header">
+      <div class="step-title">
+        <h3 data-zh="参数解析与默认值初始化" data-en="Option Parsing & Default Initialization">参数解析与默认值初始化</h3>
+        <div class="subtitle" data-zh="rsdk-build 解析所有选项，并从 products.json 查询 rock-5t 的默认 suite 和 edition" data-en="rsdk-build parses all options and queries products.json for rock-5t defaults">rsdk-build 解析选项，查询 products.json 获取默认值</div>
+      </div>
+      <span class="step-file">src/libexec/rsdk/rsdk-build</span>
+      <span class="step-arrow">&#9654;</span>
+    </div>
+    <div class="step-body"><div class="step-body-inner">
+      <div class="info-box data">
+        <strong data-zh="products.json 中 rock-5t 的定义：" data-en="rock-5t definition in products.json:">products.json 中 rock-5t 的定义：</strong>
+      </div>
+      <div class="code"><div class="code-head"><span>products.json (rock-5t entry)</span></div>
+<pre>{
+    <span class="s">"product"</span>: <span class="s">"rock-5t"</span>,
+    <span class="s">"product_name"</span>: <span class="s">"ROCK 5T"</span>,
+    <span class="s">"soc"</span>: <span class="s">"rk3588"</span>,
+    <span class="s">"sector_size"</span>: [<span class="n">512</span>],
+    <span class="s">"supported_suite"</span>: [<span class="s">"bookworm"</span>],
+    <span class="s">"supported_edition"</span>: [<span class="s">"kde"</span>]
+}</pre></div>
+
+      <div class="info-box resolve">
+        <strong data-zh="变量解析结果：" data-en="Resolved variables:">变量解析结果：</strong><br>
+        <code>PRODUCT = <span class="s">"rock-5t"</span></code><br>
+        <code>SUITE = <span class="s">"bookworm"</span></code> <span style="color:var(--text2)">(supported_suite[0])</span><br>
+        <code>EDITION = <span class="s">"kde"</span></code> <span style="color:var(--text2)">(supported_edition[0])</span><br>
+        <code>OUTPUT = <span class="s">"$PWD/out/rock-5t_bookworm_kde"</span></code><br>
+        <code>RSDK_OPTION_EFI = <span class="n">true</span></code><br>
+        <code>RSDK_OPTION_ROOTFS = <span class="s">"rootfs.tar"</span></code><br>
+        <code>RSDK_OPTION_IMAGE_NAME = <span class="s">"output.img"</span></code><br>
+        <code>RSDK_OPTION_SECTOR_SIZE = <span class="n">512</span></code><br>
+        <code>RSDK_OPTION_VENDOR_PACKAGES = <span class="n">true</span></code><br>
+        <code>RSDK_OPTION_SYSTEMD_BOOT = <span class="n">false</span></code><br>
+        <code>RSDK_TEMP = <span class="s">"/tmp/rsdk.rock-5t_bookworm_kde.XXXXXXXX"</span></code>
+      </div>
+    </div></div>
+  </div>
+</div>
+
+<!-- ========== STEP 3: Keyrings ========== -->
+<div class="step" id="s3">
+  <div class="step-marker phase-rootfs">3</div>
+  <div class="step-card">
+    <div class="step-header">
+      <div class="step-title">
+        <h3 data-zh="准备 GPG Keyrings" data-en="Prepare GPG Keyrings">准备 GPG Keyrings</h3>
+        <div class="subtitle" data-zh="收集 Debian、Ubuntu、Radxa、VSCodium 的 GPG 密钥环，dearmor 转为二进制格式" data-en="Collect GPG keyrings from Debian, Ubuntu, Radxa, VSCodium and dearmor to binary">收集所有上游 GPG 密钥环</div>
+      </div>
+      <span class="step-file">rsdk-build:prepare_keyrings()</span>
+      <span class="step-arrow">&#9654;</span>
+    </div>
+    <div class="step-body"><div class="step-body-inner">
+      <div class="code"><div class="code-head"><span>prepare_keyrings()</span></div>
+<pre><span class="fn">prepare_keyrings</span>() {
+    OUTPUT_DIR=<span class="s">"$RSDK_TEMP/keyrings/"</span>
+    <span class="fn">mkdir</span> -p <span class="s">"$OUTPUT_DIR"</span>
+
+    <span class="cm"># 1. 复制系统自带的 keyrings</span>
+    <span class="fn">cp</span> -r <span class="s">"/usr/share/keyrings/."</span> <span class="s">"$OUTPUT_DIR"</span>
+
+    <span class="cm"># 2. 从 git submodules 复制额外的 keyrings</span>
+    <span class="fn">cp</span> -r <span class="s">"keyrings/debian/apt-trusted-asc/."</span>  <span class="cm"># Debian archive keyring</span>
+    <span class="fn">cp</span> -r <span class="s">"keyrings/radxa/keyrings/."</span>         <span class="cm"># Radxa archive keyring</span>
+    <span class="fn">cp</span> -r <span class="s">"keyrings/ubuntu/keyrings/."</span>        <span class="cm"># Ubuntu archive keyring</span>
+    <span class="fn">cp</span>    <span class="s">"keyrings/vscodium/pub.gpg"</span>          <span class="cm"># VSCodium keyring</span>
+
+    <span class="cm"># 3. 将 .asc (ASCII armored) 转为 .gpg (binary)</span>
+    <span class="kw">for</span> i <span class="kw">in</span> <span class="s">"$OUTPUT_DIR"</span>/*.asc <span class="s">"$OUTPUT_DIR/pub.gpg"</span>; <span class="kw">do</span>
+        <span class="fn">gpg</span> --dearmor <span class="s">"$i"</span>
+        <span class="fn">rm</span> <span class="s">"$i"</span>
+    <span class="kw">done</span>
+}</pre></div>
+      <div class="info-box data">
+        <strong data-zh="输出：" data-en="Output:">输出：</strong>
+        <code>/tmp/rsdk.rock-5t_bookworm_kde.*/keyrings/</code> data-zh="目录包含所有 .gpg 二进制密钥文件" data-en="dir contains all .gpg binary key files"> — 所有上游仓库的 GPG 密钥环 (.gpg 二进制格式)
+      </div>
+    </div></div>
+  </div>
+</div>
+
+<!-- ========== STEP 4: Jsonnet RootFS ========== -->
+<div class="step" id="s4">
+  <div class="step-marker phase-config">4</div>
+  <div class="step-card">
+    <div class="step-header">
+      <div class="step-title">
+        <h3 data-zh="Jsonnet 渲染 rootfs.json" data-en="Jsonnet Renders rootfs.json">Jsonnet 渲染 rootfs.json</h3>
+        <div class="subtitle" data-zh="Jsonnet 引擎求值 rootfs.jsonnet，四层模块叠加生成 bdebstrap 配置" data-en="Jsonnet engine evaluates rootfs.jsonnet, four-layer module composition generates bdebstrap config">四层模块叠加生成完整的 bdebstrap 声明式配置</div>
+      </div>
+      <span class="step-file">rootfs.jsonnet + 4 modules</span>
+      <span class="step-arrow">&#9654;</span>
+    </div>
+    <div class="step-body"><div class="step-body-inner">
+
+      <div class="code"><div class="code-head"><span data-zh="实际执行的 Jsonnet 命令" data-en="Actual Jsonnet command executed">实际执行的 Jsonnet 命令</span></div>
+<pre>jsonnet \
+  --tla-str <span class="v">product</span>=<span class="s">rock-5t</span> \
+  --tla-str <span class="v">suite</span>=<span class="s">bookworm</span> \
+  --tla-str <span class="v">edition</span>=<span class="s">kde</span> \
+  --tla-str <span class="v">temp_dir</span>=<span class="s">/tmp/rsdk.rock-5t_bookworm_kde.*</span> \
+  --tla-str <span class="v">output_dir</span>=<span class="s">$PWD/out/rock-5t_bookworm_kde</span> \
+  --tla-str <span class="v">build_date</span>=<span class="s">2026-02-07T...</span> \
+  --ext-code <span class="v">sdboot</span>=<span class="n">false</span> \
+  <span class="fn">rootfs.jsonnet</span> -o <span class="s">/tmp/rsdk.*/rootfs.json</span></pre></div>
+
+      <!-- Sub: Config Resolution -->
+      <div class="sub-step">
+        <div class="sub-step-header"><span class="arr">&#9654;</span> <span data-zh="4a. 属性解析链 — rock-5t 的 SoC 属性如何层层查询" data-en="4a. Property Resolution Chain — How rock-5t SoC properties are resolved">4a. 属性解析链 — rock-5t → rk3588 → rockchip</span></div>
+        <div class="sub-step-body"><div class="sub-step-body-inner">
+          <div class="info-box resolve">
+            <code><span class="fn">product_data</span>(<span class="s">"rock-5t"</span>)</code> &rarr; <code>products.json</code> &rarr; <code>{ soc: <span class="s">"rk3588"</span>, ... }</code><br>
+            <code><span class="fn">product_soc</span>(<span class="s">"rock-5t"</span>)</code> &rarr; <code><span class="s">"rk3588"</span></code><br>
+            <code><span class="fn">soc_family</span>(<span class="s">"rk3588"</span>)</code> &rarr; socs.json filter &rarr; <code><span class="s">"rockchip"</span></code><br>
+            <code><span class="fn">product_partition_table_type</span>(<span class="s">"rock-5t"</span>)</code> &rarr; <code><span class="s">"gpt"</span></code><br>
+            <code><span class="fn">product_firmware_type</span>(<span class="s">"rock-5t"</span>)</code> &rarr; <code><span class="s">"u-boot"</span></code><br>
+            <code><span class="fn">soc_specific_repo</span>(<span class="s">"rk3588"</span>)</code> &rarr; <code><span class="n">true</span></code> <span style="color:var(--text2)">(rk3588 在 soc_specific_repo 列表中)</span><br>
+            <code><span class="fn">soc_install_recommends</span>(<span class="s">"rk3588"</span>, <span class="s">"bookworm"</span>)</code> &rarr; <code><span class="n">true</span></code> <span style="color:var(--text2)">(rockchip 家族 bookworm 在列表中)</span><br>
+            <code><span class="fn">distro_check</span>(<span class="s">"bookworm"</span>)</code> &rarr; <code><span class="s">"debian"</span></code><br>
+            <code><span class="fn">extra_ppa</span>(<span class="s">"rock-5t"</span>)</code> &rarr; <code>[]</code> <span style="color:var(--text2)">(rockchip 无额外 PPA)</span>
+          </div>
+        </div></div>
+      </div>
+
+      <!-- Sub: Layer 1 Distro -->
+      <div class="sub-step">
+        <div class="sub-step-header"><span class="arr">&#9654;</span> <span data-zh="4b. Layer 1: distro — Debian Bookworm 基础配置" data-en="4b. Layer 1: distro — Debian Bookworm base config">4b. Layer 1: distro — Debian Bookworm 基础配置</span></div>
+        <div class="sub-step-body"><div class="sub-step-body-inner">
+          <div class="info-box resolve">
+            <code><span class="fn">distro_check</span>(<span class="s">"bookworm"</span>)</code> = <code><span class="s">"debian"</span></code> &rarr; 走 <code>distro_debian()</code> 分支
+          </div>
+          <div class="code"><div class="code-head"><span data-zh="生成的 mmdebstrap 配置 (distro 层)" data-en="Generated mmdebstrap config (distro layer)">生成的 mmdebstrap 配置 (distro 层)</span></div>
+<pre>{
+  <span class="s">"mmdebstrap"</span>: {
+    <span class="s">"suite"</span>: <span class="s">"bookworm"</span>,
+    <span class="s">"components"</span>: [<span class="s">"main"</span>, <span class="s">"contrib"</span>, <span class="s">"non-free"</span>, <span class="s">"non-free-firmware"</span>],
+    <span class="s">"mirrors"</span>: [<span class="s">"https://deb.debian.org/debian"</span>],
+    <span class="s">"setup-hooks"</span>: [
+      <span class="cm">// 配置 bookworm-updates 源</span>
+      <span class="s">"... sed ... bookworm-updates ..."</span>,
+      <span class="cm">// 配置 bookworm-backports 源</span>
+      <span class="s">"... sed ... bookworm-backports ..."</span>,
+      <span class="cm">// 配置 bookworm-security 源</span>
+      <span class="s">"... sed ... bookworm-security ..."</span>,
+      <span class="cm">// 移动主源到 sources.list.d/</span>
+      <span class="s">"mv sources.list → 50-bookworm.list"</span>
+    ]
+  }
+}</pre></div>
+        </div></div>
+      </div>
+
+      <!-- Sub: Layer 2 Repos -->
+      <div class="sub-step">
+        <div class="sub-step-header"><span class="arr">&#9654;</span> <span data-zh="4c. Layer 2: additional_repos — Radxa APT 源与本地包仓库" data-en="4c. Layer 2: additional_repos — Radxa APT sources & local package repo">4c. Layer 2: additional_repos — Radxa APT 源配置</span></div>
+        <div class="sub-step-body"><div class="sub-step-body-inner">
+          <div class="info-box resolve">
+            <code>soc_specific_repo(<span class="s">"rk3588"</span>) = <span class="n">true</span></code> &rarr; data-zh="使用 SoC 专用源而非家族通用源" data-en="Use SoC-specific repo instead of family-generic repo">使用 SoC 专用源 <code>rk3588-bookworm</code>
+          </div>
+          <div class="code"><div class="code-head"><span data-zh="生成的 APT 源配置" data-en="Generated APT source config">生成的 APT 源配置</span></div>
+<pre><span class="cm">// setup-hooks 中添加的源：</span>
+
+<span class="cm">// 1. 配置 local-apt-repository (本地 .deb 包，优先级 1999)</span>
+mkdir -p <span class="s">"$1/srv/local-apt-repository"</span>
+echo <span class="s">"deb [trusted=yes] file:///srv/local-apt-repository ./"</span> > 99-local-apt-repository.list
+
+<span class="cm">// 2. SoC 专用源 (因为 rk3588 在 soc_specific_repo 列表中)</span>
+echo <span class="s">"deb https://radxa-repo.github.io/rk3588-bookworm rk3588-bookworm main"</span> \
+  > <span class="s">"80-radxa-rk3588.list"</span>
+
+<span class="cm">// 3. Radxa 通用源</span>
+echo <span class="s">"deb https://radxa-repo.github.io/bookworm bookworm main"</span> \
+  > <span class="s">"70-radxa.list"</span>
+
+<span class="cm">// 4. 下载 pkgs.json 快照 (用于包版本追踪)</span>
+wget -O <span class="s">"/etc/rsdk/80-radxa-rk3588.pkgs.json"</span> .../rk3588-bookworm/pkgs.json
+wget -O <span class="s">"/etc/rsdk/70-radxa.pkgs.json"</span> .../bookworm/pkgs.json
+
+<span class="cm">// 额外包：</span>
+packages: [<span class="s">"radxa-archive-keyring"</span>, <span class="s">"local-apt-repository"</span>]</pre></div>
+        </div></div>
+      </div>
+
+      <!-- Sub: Layer 3 Packages -->
+      <div class="sub-step">
+        <div class="sub-step-header"><span class="arr">&#9654;</span> <span data-zh="4d. Layer 3: packages — KDE 桌面完整包列表" data-en="4d. Layer 3: packages — Full KDE desktop package list">4d. Layer 3: packages — KDE 桌面完整包列表 (4 层继承)</span></div>
+        <div class="sub-step-body"><div class="sub-step-body-inner">
+          <div class="info-box resolve">
+            <strong data-zh="包继承链：" data-en="Package inheritance chain:">包继承链：</strong>
+            <code>kde.libjsonnet</code> &rarr; <code>desktop.libjsonnet</code> &rarr; <code>base.libjsonnet</code> &rarr; <code>core.libjsonnet</code>
+          </div>
+
+          <!-- core packages -->
+          <div class="pkg-section">
+            <h5 data-zh="Core 层 (core.libjsonnet) — 系统核心" data-en="Core Layer (core.libjsonnet) — System Core">Core 层 — 系统核心 <span class="cnt">~20</span></h5>
+            <div class="pkg-grid">
+              <div class="pkg">init</div><div class="pkg">sudo</div><div class="pkg">login</div>
+              <div class="pkg">firmware-brcm80211</div><div class="pkg">firmware-realtek</div>
+              <div class="pkg">cloud-initramfs-growroot</div><div class="pkg">ssh</div><div class="pkg">systemd-timesyncd</div>
+              <div class="pkg">bluetooth</div><div class="pkg">iw</div><div class="pkg">network-manager</div><div class="pkg">wpasupplicant</div>
+              <div class="pkg">efibootmgr</div><div class="pkg">systemd-boot</div>
+              <div class="pkg">radxa-firmware</div><div class="pkg">radxa-udev</div><div class="pkg">rsetup-config-first-boot</div>
+            </div>
+          </div>
+
+          <!-- core essential-hooks -->
+          <div class="info-box exec">
+            <strong>Core essential-hooks</strong> data-zh="(在 mmdebstrap essential 阶段执行)：" data-en="(executed during mmdebstrap essential phase):">：<br>
+            1. <code>apt install gcc rsetup radxa-bootutils python-is-python3 initramfs-tools zstd</code><br>
+            2. <code>mount -t tmpfs rsdk "$1/boot/efi"</code> <span style="color:var(--text2)">(临时 EFI 分区)</span><br>
+            3. <span style="color:var(--text2)">sdboot=false 且 firmware=u-boot → 跳过 systemd-boot 安装</span><br>
+            4. <code>apt install <span class="v">u-boot-rock-5t</span> linux-headers-<span class="v">rock-5t</span></code><br>
+            5. <code>apt install linux-image-<span class="v">rock-5t</span></code><br>
+            6. <code>apt install <span class="v">--install-recommends</span> task-<span class="v">rock-5t</span></code> <span style="color:var(--text2)">(因为 soc_install_recommends=true)</span><br>
+            7. <code>apt full-upgrade --allow-downgrades</code>
+          </div>
+
+          <!-- base packages -->
+          <div class="pkg-section">
+            <h5 data-zh="Base 层 (base.libjsonnet) — CLI 用户空间" data-en="Base Layer (base.libjsonnet) — CLI Userspace">Base 层 — CLI 用户空间 <span class="cnt">~50</span></h5>
+            <div class="pkg-grid">
+              <div class="pkg">firmware-iwlwifi</div><div class="pkg">firmware-linux</div>
+              <div class="pkg">bash-completion</div><div class="pkg">bc</div><div class="pkg">curl</div><div class="pkg">dosfstools</div>
+              <div class="pkg">file</div><div class="pkg">gpg</div><div class="pkg">htop</div><div class="pkg">locales</div>
+              <div class="pkg">nano</div><div class="pkg">vim</div><div class="pkg">wget</div><div class="pkg">tmux</div>
+              <div class="pkg">ntfs-3g</div><div class="pkg">util-linux-extra</div><div class="pkg">python3-pip</div>
+              <div class="pkg">avahi-daemon</div><div class="pkg">ca-certificates</div><div class="pkg">samba</div><div class="pkg">iproute2</div>
+              <div class="pkg">iptables</div><div class="pkg">wireless-regdb</div>
+              <div class="pkg">alsa-ucm-conf</div><div class="pkg">alsa-utils</div><div class="pkg">pipewire-audio</div>
+              <div class="pkg">gpiod</div><div class="pkg">i2c-tools</div><div class="pkg">usbutils</div><div class="pkg">pciutils</div>
+              <div class="pkg">android-tools-adbd</div><div class="pkg">radxa-otgutils</div>
+              <div class="pkg">libmraa2</div><div class="pkg">libopencv-dev</div>
+            </div>
+          </div>
+
+          <!-- desktop packages -->
+          <div class="pkg-section">
+            <h5 data-zh="Desktop 层 (desktop.libjsonnet) — 图形桌面基础" data-en="Desktop Layer (desktop.libjsonnet) — GUI Desktop Base">Desktop 层 — 图形桌面基础 <span class="cnt">~40</span></h5>
+            <div class="pkg-grid">
+              <div class="pkg">firefox-esr</div><div class="pkg">fonts-noto-cjk</div><div class="pkg">cups</div>
+              <div class="pkg">plymouth</div><div class="pkg">plymouth-theme-breeze</div><div class="pkg">desktop-base</div>
+              <div class="pkg">gstreamer1.0-libav</div><div class="pkg">gstreamer1.0-vaapi</div><div class="pkg">gstreamer1.0-plugins-*</div>
+              <div class="pkg">mesa-utils</div><div class="pkg">mesa-va-drivers</div><div class="pkg">vdpau-driver-all</div><div class="pkg">vulkan-tools</div>
+              <div class="pkg">xdg-desktop-portal</div><div class="pkg">xdg-desktop-portal-gtk</div><div class="pkg">xdg-utils</div>
+              <div class="pkg">gvfs</div><div class="pkg">gvfs-backends</div><div class="pkg">fprintd</div><div class="pkg">fwupd</div>
+              <div class="pkg">wayland-utils</div><div class="pkg">gstreamer1.0-pipewire</div><div class="pkg">maliit-keyboard</div>
+              <div class="pkg">mesa-va-drivers/bookworm-backports</div>
+              <div class="pkg">mesa-vulkan-drivers/bookworm-backports</div>
+              <div class="pkg">libegl-mesa0/bookworm-backports</div>
+            </div>
+          </div>
+
+          <!-- KDE packages -->
+          <div class="pkg-section">
+            <h5 data-zh="KDE 层 (kde.libjsonnet) — Plasma 桌面" data-en="KDE Layer (kde.libjsonnet) — Plasma Desktop">KDE 层 — Plasma 桌面 <span class="cnt">~40</span></h5>
+            <div class="pkg-grid">
+              <div class="pkg">task-kde-desktop</div><div class="pkg">konsole</div><div class="pkg">yakuake</div>
+              <div class="pkg">kwin-x11</div><div class="pkg">plasma-workspace-wayland</div><div class="pkg">kscreen</div>
+              <div class="pkg">systemsettings</div><div class="pkg">plasma-discover</div><div class="pkg">plasma-nm</div>
+              <div class="pkg">bluedevil</div><div class="pkg">powerdevil</div><div class="pkg">print-manager</div>
+              <div class="pkg">gwenview</div><div class="pkg">ark</div><div class="pkg">kcalc</div><div class="pkg">konqueror</div>
+              <div class="pkg">kdeconnect</div><div class="pkg">kinfocenter</div><div class="pkg">kio-extras</div>
+              <div class="pkg">sddm-theme-breeze</div><div class="pkg">kde-config-sddm</div><div class="pkg">kde-config-plymouth</div>
+              <div class="pkg">phonon4qt5-backend-vlc</div><div class="pkg">phonon4qt5-backend-gstreamer</div>
+              <div class="pkg">qml-module-org-kde-pipewire</div><div class="pkg">qml-module-org-kde-newstuff</div>
+              <div class="pkg">xdg-desktop-portal-kde</div><div class="pkg">qtvirtualkeyboard-plugin</div>
+              <div class="pkg">gdm3</div><div class="pkg">radxa-system-config-gdm3-disable-sleep</div>
+            </div>
+          </div>
+
+          <div class="info-box warn">
+            <strong data-zh="条件分支解析 (bookworm + rk3588)：" data-en="Conditional branch resolution (bookworm + rk3588):">条件分支解析 (bookworm + rk3588)：</strong><br>
+            &bull; <code>suite != "trixie"</code> &rarr; <span class="s">true</span> &rarr; 安装 Qt5 兼容包 (khotkeys, phonon4qt5-*, ...)<br>
+            &bull; <code>suite == "bookworm"</code> &rarr; <span class="s">true</span> &rarr; 安装 plasma-workspace-wayland, qml-module-org-kde-pipewire<br>
+            &bull; <code>product_soc == "a733"</code> &rarr; <span class="s">false</span> &rarr; 安装 phonon4qt5-backend-gstreamer (非 GLES 路径)<br>
+            &bull; <code>suite != "bullseye"</code> &rarr; <span class="s">true</span> &rarr; 使用 GDM3 替代 SDDM (修复热插拔和唤醒问题) + gdm3-disable-sleep<br>
+            &bull; <code>suite == "bookworm"</code> &rarr; <span class="s">true</span> &rarr; Mesa 从 bookworm-backports 安装 (避免内存泄漏)
+          </div>
+        </div></div>
+      </div>
+
+      <!-- Sub: Layer 4 Cleanup -->
+      <div class="sub-step">
+        <div class="sub-step-header"><span class="arr">&#9654;</span> <span data-zh="4e. Layer 4: cleanup — 清理构建残留" data-en="4e. Layer 4: cleanup — Clean build artifacts">4e. Layer 4: cleanup — 清理构建残留</span></div>
+        <div class="sub-step-body"><div class="sub-step-body-inner">
+          <div class="code"><div class="code-head"><span>cleanup-hooks</span></div>
+<pre><span class="fn">rm</span> -rf <span class="s">"$1/etc/resolv.conf"</span>           <span class="cm"># DNS 配置 (构建环境特有)</span>
+<span class="fn">rm</span> -rf <span class="s">"$1/var/lib/apt/lists/*"</span>        <span class="cm"># APT 索引缓存</span>
+<span class="fn">rm</span> -rf <span class="s">"$1/etc/machine-id"</span>             <span class="cm"># 机器 ID (每台设备需唯一)</span>
+<span class="fn">rm</span> -rf <span class="s">"$1/var/lib/dbus/machine-id"</span>    <span class="cm"># D-Bus 机器 ID</span>
+<span class="fn">rm</span> -rf <span class="s">"$1/var/log/journal/*"</span>          <span class="cm"># Systemd 日志</span></pre></div>
+        </div></div>
+      </div>
+
+      <!-- Sub: Top-level customize-hooks -->
+      <div class="sub-step">
+        <div class="sub-step-header"><span class="arr">&#9654;</span> <span data-zh="4f. 顶层 customize-hooks — 系统指纹与引导配置" data-en="4f. Top-level customize-hooks — System fingerprint & boot config">4f. 顶层 customize-hooks — 系统指纹与引导配置</span></div>
+        <div class="sub-step-body"><div class="sub-step-body-inner">
+          <div class="code"><div class="code-head"><span data-zh="rootfs.jsonnet 顶层钩子" data-en="rootfs.jsonnet top-level hooks">rootfs.jsonnet 顶层钩子</span></div>
+<pre><span class="cm">// 1. 写入 /etc/hosts</span>
+echo <span class="s">"127.0.1.1  rock-5t"</span> >> <span class="s">"$1/etc/hosts"</span>
+
+<span class="cm">// 2. 复制 config.yaml 到 /etc/rsdk/</span>
+cp <span class="s">"output_dir/config.yaml"</span> <span class="s">"$1/etc/rsdk/"</span>
+
+<span class="cm">// 3. 写入镜像指纹信息</span>
+echo <span class="s">"FINGERPRINT_VERSION='2'"</span>   > <span class="s">"$1/etc/radxa_image_fingerprint"</span>
+echo <span class="s">"RSDK_BUILD_DATE='...'"</span>     >> <span class="s">"$1/etc/radxa_image_fingerprint"</span>
+echo <span class="s">"RSDK_REVISION='...'"</span>       >> <span class="s">"$1/etc/radxa_image_fingerprint"</span>
+echo <span class="s">"RSDK_CONFIG='/etc/rsdk/config.yaml'"</span> >> <span class="s">"$1/etc/radxa_image_fingerprint"</span>
+
+<span class="cm">// 4. 生成 initramfs</span>
+chroot <span class="s">"$1"</span> sh -c <span class="s">"SYSTEMD_RELAX_ESP_CHECKS=1 update-initramfs -c -k all"</span>
+
+<span class="cm">// 5. 更新 U-Boot extlinux 配置</span>
+chroot <span class="s">"$1"</span> sh -c <span class="s">"u-boot-update"</span>
+
+<span class="cm">// 6. 备份并卸载 EFI 分区</span>
+cp -aR <span class="s">"$1/boot/efi"</span> <span class="s">"$1/boot/efi2"</span> && umount <span class="s">"$1/boot/efi"</span> && mv efi2 efi
+
+<span class="cm">// 7. 打包 seed 信息 (指纹+配置 → seed.tar.xz)</span>
+tar Jvcf <span class="s">"output_dir/seed.tar.xz"</span> -C <span class="s">"output_dir/seed"</span> .</pre></div>
+        </div></div>
+      </div>
+
+    </div></div>
+  </div>
+</div>
+
+<!-- ========== STEP 5: bdebstrap ========== -->
+<div class="step" id="s5">
+  <div class="step-marker phase-rootfs">5</div>
+  <div class="step-card">
+    <div class="step-header">
+      <div class="step-title">
+        <h3 data-zh="bdebstrap 执行 — 构建 RootFS" data-en="bdebstrap Execution — Build RootFS">bdebstrap 执行 — 构建 RootFS</h3>
+        <div class="subtitle" data-zh="bdebstrap 读取 rootfs.json，调用 mmdebstrap 执行声明式构建" data-en="bdebstrap reads rootfs.json, invokes mmdebstrap for declarative build">声明式构建，四阶段钩子依次执行</div>
+      </div>
+      <span class="step-file">bdebstrap → mmdebstrap</span>
+      <span class="step-arrow">&#9654;</span>
+    </div>
+    <div class="step-body"><div class="step-body-inner">
+      <div class="code"><div class="code-head"><span data-zh="执行命令" data-en="Executed command">执行命令</span></div>
+<pre>sudo bdebstrap -c <span class="s">"/tmp/rsdk.*/rootfs.json"</span> --name <span class="s">"out/rock-5t_bookworm_kde"</span> --force</pre></div>
+
+      <div class="fc">
+        <div class="fc-node"><h4>setup-hooks</h4><p data-zh="配置 APT 源：debian → updates → backports → security → radxa 70/80 → local-apt-repo" data-en="Configure APT sources: debian, updates, backports, security, radxa 70/80, local-apt-repo">配置 APT 源 (Debian + Radxa + local-apt-repo)</p></div>
+        <div class="fc-arr">&#8595;</div>
+        <div class="fc-node"><h4>essential-hooks</h4><p data-zh="安装 gcc, rsetup, radxa-bootutils, u-boot-rock-5t, linux-image-rock-5t, task-rock-5t + full-upgrade" data-en="Install gcc, rsetup, u-boot-rock-5t, linux-image-rock-5t, task-rock-5t + full-upgrade">安装内核 + U-Boot + task-rock-5t + full-upgrade</p></div>
+        <div class="fc-arr">&#8595;</div>
+        <div class="fc-node"><h4>customize-hooks</h4><p data-zh="full-upgrade → 签名 radxa 源 → GDM3 设为默认 DM → /etc/hosts → 指纹 → initramfs → u-boot-update → seed" data-en="full-upgrade, sign radxa repos, set GDM3 as default DM, hosts, fingerprint, initramfs, u-boot-update, seed">full-upgrade → GDM3 → 指纹 → initramfs → u-boot-update → seed</p></div>
+        <div class="fc-arr">&#8595;</div>
+        <div class="fc-node"><h4>cleanup-hooks</h4><p data-zh="删除 resolv.conf, apt/lists, machine-id, journal" data-en="Remove resolv.conf, apt/lists, machine-id, journal">清理 resolv.conf / apt缓存 / machine-id / journal</p></div>
+        <div class="fc-arr">&#8595;</div>
+        <div class="fc-node" style="border-color:var(--green)"><h4 data-zh="输出" data-en="Output">&#9989; 输出</h4><p>out/rock-5t_bookworm_kde/<strong>rootfs.tar</strong></p></div>
+      </div>
+    </div></div>
+  </div>
+</div>
+
+<!-- ========== STEP 6: Jsonnet Image ========== -->
+<div class="step" id="s6">
+  <div class="step-marker phase-config">6</div>
+  <div class="step-card">
+    <div class="step-header">
+      <div class="step-title">
+        <h3 data-zh="Jsonnet 渲染 guestfish 脚本" data-en="Jsonnet Renders guestfish Script">Jsonnet 渲染 guestfish 脚本</h3>
+        <div class="subtitle" data-zh="image.jsonnet 根据 rk3588 属性生成 GPT+EFI+U-Boot 分区方案的 guestfish 脚本" data-en="image.jsonnet generates GPT+EFI+U-Boot partition scheme guestfish script for rk3588">根据 rk3588 属性动态生成磁盘操作脚本</div>
+      </div>
+      <span class="step-file">image.jsonnet → build-image</span>
+      <span class="step-arrow">&#9654;</span>
+    </div>
+    <div class="step-body"><div class="step-body-inner">
+      <div class="code"><div class="code-head"><span data-zh="Jsonnet 命令" data-en="Jsonnet command">Jsonnet 命令</span></div>
+<pre>jsonnet -S \
+  --tla-str <span class="v">product</span>=<span class="s">rock-5t</span> \
+  --tla-code <span class="v">efi</span>=<span class="n">true</span> \
+  --tla-str <span class="v">rootfs</span>=<span class="s">rootfs.tar</span> \
+  --tla-str <span class="v">output</span>=<span class="s">output.img</span> \
+  --tla-code <span class="v">sdboot</span>=<span class="n">false</span> \
+  --tla-code <span class="v">sector_size</span>=<span class="n">512</span> \
+  --tla-str <span class="v">suite</span>=<span class="s">bookworm</span> \
+  <span class="fn">image.jsonnet</span> -o <span class="s">/tmp/rsdk.*/build-image</span></pre></div>
+      <div class="info-box resolve">
+        <strong data-zh="条件分支解析：" data-en="Conditional branch resolution:">条件分支解析：</strong><br>
+        &bull; <code>partition_table_type = <span class="s">"gpt"</span></code> (rockchip)<br>
+        &bull; <code>efi = <span class="n">true</span></code> &rarr; 3 分区方案 (config + efi + rootfs)<br>
+        &bull; <code>firmware_type = <span class="s">"u-boot"</span></code> &rarr; 需要安装 bootloader<br>
+        &bull; <code>sdboot = <span class="n">false</span></code> &rarr; efi_part_size = 300MB (非 1024MB)<br>
+        &bull; <code>sector_size = <span class="n">512</span></code> &rarr; 启用 rootfs 压缩<br>
+        &bull; <code>rootdev = 3</code> (因为 efi=true)<br>
+        &bull; <code>efi_part_end_sector = (300*1024*1024/512)+65536-1 = <span class="n">681535</span></code>
+      </div>
+    </div></div>
+  </div>
+</div>
+
+<!-- ========== STEP 7: Image Generation ========== -->
+<div class="step" id="s7">
+  <div class="step-marker phase-image">7</div>
+  <div class="step-card">
+    <div class="step-header">
+      <div class="step-title">
+        <h3 data-zh="guestfish 执行 — 磁盘镜像生成" data-en="guestfish Execution — Disk Image Generation">guestfish 执行 — 磁盘镜像生成</h3>
+        <div class="subtitle" data-zh="guestfish 在 QEMU 隔离环境中创建分区、部署 rootfs、安装 U-Boot" data-en="guestfish creates partitions, deploys rootfs, installs U-Boot in QEMU isolation">在隔离环境中完成分区 → 部署 → 引导安装</div>
+      </div>
+      <span class="step-file">build-image (guestfish script)</span>
+      <span class="step-arrow">&#9654;</span>
+    </div>
+    <div class="step-body"><div class="step-body-inner">
+
+      <div class="info-box data">
+        <strong data-zh="磁盘分区布局 (GPT + EFI, 512B sector)：" data-en="Disk partition layout (GPT + EFI, 512B sector):">磁盘分区布局 (GPT + EFI, 512B 扇区)：</strong>
+      </div>
+      <div class="part-diagram">
+        <div class="part p-reserve">Reserved<span>0-32767</span></div>
+        <div class="part p-config">config<span>32768-65535</span></div>
+        <div class="part p-efi">efi (ESP)<span>65536-681535</span></div>
+        <div class="part p-root">rootfs (ext4)<span>681536 → end</span></div>
+      </div>
+
+      <!-- Sub-steps for image -->
+      <div class="sub-step">
+        <div class="sub-step-header"><span class="arr">&#9654;</span> <span data-zh="7a. 创建 10GB 原始镜像" data-en="7a. Create 10GB raw image">7a. 创建 10GB 原始镜像</span></div>
+        <div class="sub-step-body"><div class="sub-step-body-inner">
+          <div class="code"><div class="code-head"><span>guestfish</span></div>
+<pre>rm -f <span class="s">"output.img"</span>
+<span class="fn">disk-create</span> <span class="s">"output.img"</span> raw 10G
+<span class="fn">add-drive</span> <span class="s">"output.img"</span> format:raw discard:besteffort blocksize:<span class="n">512</span>
+<span class="fn">run</span></pre></div>
+        </div></div>
+      </div>
+
+      <div class="sub-step">
+        <div class="sub-step-header"><span class="arr">&#9654;</span> <span data-zh="7b. 创建 GPT 分区表和 3 个分区" data-en="7b. Create GPT partition table with 3 partitions">7b. 创建 GPT 分区表和 3 个分区</span></div>
+        <div class="sub-step-body"><div class="sub-step-body-inner">
+          <div class="code"><div class="code-head"><span>guestfish</span></div>
+<pre><span class="fn">part-init</span> /dev/sda <span class="v">gpt</span>
+
+<span class="cm"># Partition 1: config (FAT32, 16MB)</span>
+<span class="fn">part-add</span> /dev/sda primary <span class="n">32768</span> <span class="n">65535</span>
+
+<span class="cm"># Partition 2: efi (FAT32, 300MB, ESP)</span>
+<span class="fn">part-add</span> /dev/sda primary <span class="n">65536</span> <span class="n">681535</span>
+<span class="fn">part-set-bootable</span> /dev/sda 2 true
+
+<span class="cm"># Partition 3: rootfs (ext4, 剩余空间)</span>
+<span class="fn">part-add</span> /dev/sda primary <span class="n">681536</span> -34
+<span class="fn">part-set-bootable</span> /dev/sda 3 true
+
+<span class="cm"># 设置 GPT 分区类型 GUID</span>
+<span class="fn">part-set-gpt-type</span> /dev/sda 2 <span class="s">C12A7328-F81F-11D2-BA4B-00A0C93EC93B</span>  <span class="cm"># EFI System</span>
+<span class="fn">part-set-gpt-type</span> /dev/sda 3 <span class="s">0FC63DAF-8483-4772-8E79-3D69D8477DE4</span>  <span class="cm"># Linux filesystem</span>
+<span class="fn">part-set-gpt-attributes</span> /dev/sda 2 4    <span class="cm"># Legacy BIOS bootable</span>
+<span class="fn">part-set-gpt-attributes</span> /dev/sda 3 4</pre></div>
+        </div></div>
+      </div>
+
+      <div class="sub-step">
+        <div class="sub-step-header"><span class="arr">&#9654;</span> <span data-zh="7c. 格式化分区" data-en="7c. Format partitions">7c. 格式化分区</span></div>
+        <div class="sub-step-body"><div class="sub-step-body-inner">
+          <div class="code"><div class="code-head"><span>guestfish</span></div>
+<pre><span class="fn">mkfs</span> vfat /dev/sda1 label:config
+<span class="fn">mkfs</span> vfat /dev/sda2 label:efi
+<span class="fn">mkfs</span> ext4 /dev/sda3 label:rootfs   <span class="cm"># bookworm: 无需 ^orphan_file</span></pre></div>
+        </div></div>
+      </div>
+
+      <div class="sub-step">
+        <div class="sub-step-header"><span class="arr">&#9654;</span> <span data-zh="7d. 挂载分区并部署 rootfs" data-en="7d. Mount partitions and deploy rootfs">7d. 挂载分区并部署 rootfs.tar</span></div>
+        <div class="sub-step-body"><div class="sub-step-body-inner">
+          <div class="code"><div class="code-head"><span>guestfish</span></div>
+<pre><span class="fn">mount</span> /dev/sda3 /
+<span class="fn">mkdir-p</span> /config
+<span class="fn">mount</span> /dev/sda1 /config
+<span class="fn">mkdir-p</span> /boot/efi
+<span class="fn">mount</span> /dev/sda2 /boot/efi
+
+<span class="cm"># 解压 rootfs.tar 到镜像根目录</span>
+<span class="fn">tar-in</span> rootfs.tar / xattrs:true
+
+<span class="cm"># 从 rootfs 中提取配置文件用于后续修改</span>
+<span class="fn">copy-out</span> /etc/kernel/cmdline <span class="s">"temp_dir"</span>
+<span class="fn">copy-out</span> /boot/extlinux/extlinux.conf <span class="s">"temp_dir"</span>
+<span class="fn">copy-out</span> /usr/lib/u-boot/ <span class="s">"temp_dir"</span>    <span class="cm"># U-Boot 文件 (firmware=u-boot)</span></pre></div>
+        </div></div>
+      </div>
+
+      <div class="sub-step">
+        <div class="sub-step-header"><span class="arr">&#9654;</span> <span data-zh="7e. 更新 fstab 和内核引导参数" data-en="7e. Update fstab and kernel boot parameters">7e. 更新 fstab 和内核引导参数 (UUID 绑定)</span></div>
+        <div class="sub-step-body"><div class="sub-step-body-inner">
+          <div class="code"><div class="code-head"><span>guestfish</span></div>
+<pre><span class="cm"># 根据实际 UUID 生成 /etc/fstab</span>
+blkid /dev/sda1 → <span class="s">"UUID=xxxx /config vfat defaults,... 0 2"</span>
+blkid /dev/sda2 → <span class="s">"UUID=yyyy /boot/efi vfat defaults,... 0 2"</span>
+blkid /dev/sda3 → <span class="s">"UUID=zzzz / ext4 defaults 0 1"</span>
+
+<span class="cm"># 更新 extlinux.conf: 注入 root=UUID=zzzz</span>
+sed -i <span class="s">"s/.../append root=UUID=zzzz .../g"</span> extlinux.conf
+
+<span class="cm"># 更新 /etc/kernel/cmdline: 注入 root=UUID=zzzz</span>
+sed -i <span class="s">"s/.../root=UUID=zzzz .../g"</span> cmdline
+
+<span class="cm"># 写回镜像</span>
+<span class="fn">copy-in</span> fstab /etc/
+<span class="fn">copy-in</span> extlinux.conf /boot/extlinux/
+<span class="fn">copy-in</span> cmdline /etc/kernel/</pre></div>
+        </div></div>
+      </div>
+
+      <div class="sub-step">
+        <div class="sub-step-header"><span class="arr">&#9654;</span> <span data-zh="7f. 收缩 rootfs 分区 (sector_size=512)" data-en="7f. Shrink rootfs partition (sector_size=512)">7f. 收缩 rootfs 分区 (仅 512B 扇区)</span></div>
+        <div class="sub-step-body"><div class="sub-step-body-inner">
+          <div class="code"><div class="code-head"><span data-zh="镜像压缩" data-en="Image shrinking">镜像压缩</span></div>
+<pre><span class="fn">unmount-all</span>
+<span class="fn">resize2fs-M</span> /dev/sda3          <span class="cm"># 最小化 ext4 文件系统</span>
+<span class="fn">tune2fs-l</span> /dev/sda3            <span class="cm"># 获取块数和块大小</span>
+
+<span class="cm"># 计算新分区大小 = first_sector * 512 + block_count * block_size</span>
+<span class="fn">parted</span> output.img resizepart 3 ${新大小}B
+
+<span class="cm"># 截断镜像文件: (last_sector + 34) * 512</span>
+<span class="fn">truncate</span> --size=${计算值} output.img
+
+<span class="cm"># 修复 GPT 备份表</span>
+<span class="fn">sgdisk</span> -ge output.img          <span class="cm"># 移动备份 GPT 到文件末尾</span></pre></div>
+          <div class="info-box data">
+            <strong data-zh="效果：" data-en="Effect:">效果：</strong> data-zh="10GB 原始镜像压缩到实际 rootfs 大小 + 少量预留空间，通常约 3-5GB。" data-en="10GB raw image shrunk to actual rootfs size + small reserve, typically 3-5GB.">10GB → 约 3-5GB（取决于实际内容大小）
+          </div>
+        </div></div>
+      </div>
+
+      <div class="sub-step">
+        <div class="sub-step-header"><span class="arr">&#9654;</span> <span data-zh="7g. 安装 U-Boot Bootloader" data-en="7g. Install U-Boot Bootloader">7g. 安装 U-Boot Bootloader</span></div>
+        <div class="sub-step-body"><div class="sub-step-body-inner">
+          <div class="info-box resolve">
+            <code>firmware_type = <span class="s">"u-boot"</span></code> &rarr; data-zh="执行 U-Boot 安装脚本" data-en="Execute U-Boot install script">执行 U-Boot 安装脚本
+          </div>
+          <div class="code"><div class="code-head"><span>bootloader installation</span></div>
+<pre><span class="fn">shutdown</span>     <span class="cm"># 关闭 guestfish 虚拟机</span>
+
+<span class="cm"># 执行 U-Boot 产品专用安装脚本</span>
+<span class="fn">chmod</span> +x <span class="s">"temp_dir/u-boot/rock-5t/setup.sh"</span>
+<span class="s">"temp_dir/u-boot/rock-5t/setup.sh"</span> <span class="fn">update_bootloader</span> <span class="s">"output.img"</span> <span class="n">512</span>
+<span class="cm"># → 将 U-Boot 二进制写入镜像的预留扇区区域 (sector 0-32767)</span></pre></div>
+          <div class="info-box warn">
+            <strong data-zh="关键：" data-en="Key point:">关键：</strong> data-zh="U-Boot 写入 GPT 预留区域 (扇区 0-32767, 即前 16MB)，这就是分区 1 从 32768 开始的原因。" data-en="U-Boot is written to the GPT reserved area (sectors 0-32767, first 16MB), which is why partition 1 starts at 32768.">U-Boot 写入前 16MB 预留区域 (扇区 0-32767)，这就是分区 1 从扇区 32768 开始的原因。
+          </div>
+        </div></div>
+      </div>
+
+      <div class="sub-step">
+        <div class="sub-step-header"><span class="arr">&#9654;</span> <span data-zh="7h. 扩展 rootfs 并清理" data-en="7h. Expand rootfs and cleanup">7h. 扩展 rootfs 并最终清理</span></div>
+        <div class="sub-step-body"><div class="sub-step-body-inner">
+          <div class="code"><div class="code-head"><span>finalization</span></div>
+<pre><span class="cm"># 重新打开镜像</span>
+<span class="fn">add-drive</span> <span class="s">"output.img"</span> format:raw discard:besteffort blocksize:<span class="n">512</span>
+<span class="fn">run</span>
+
+<span class="cm"># 扩展 ext4 到分区边界 (烧录到 SD 卡后 cloud-initramfs-growroot 会再次扩展)</span>
+<span class="fn">resize2fs</span> /dev/sda3
+<span class="fn">shutdown</span>
+
+<span class="cm"># 清理临时目录</span>
+rm -rf <span class="s">"/tmp/rsdk.rock-5t_bookworm_kde.*"</span>
+sync</pre></div>
+        </div></div>
+      </div>
+    </div></div>
+  </div>
+</div>
+
+<!-- ========== STEP 8: Output ========== -->
+<div class="step" id="s8">
+  <div class="step-marker phase-output">8</div>
+  <div class="step-card">
+    <div class="step-header">
+      <div class="step-title">
+        <h3 data-zh="构建完成 — 输出产物" data-en="Build Complete — Output Artifacts">构建完成 — 输出产物</h3>
+        <div class="subtitle" data-zh="最终在 out/ 目录下生成可烧录的系统镜像" data-en="Final flashable system image generated in out/ directory">可烧录镜像已就绪</div>
+      </div>
+      <span class="step-file">out/rock-5t_bookworm_kde/</span>
+      <span class="step-arrow">&#9654;</span>
+    </div>
+    <div class="step-body"><div class="step-body-inner">
+      <div class="code"><div class="code-head"><span data-zh="输出目录结构" data-en="Output directory structure">输出目录结构</span></div>
+<pre><span style="color:var(--blue);font-weight:700">out/rock-5t_bookworm_kde/</span>
+├── <span style="color:var(--green)">output.img</span>          <span class="cm"># 可烧录的系统镜像 (~3-5GB)</span>
+├── <span style="color:var(--orange)">rootfs.tar</span>          <span class="cm"># 根文件系统归档 (可缓存，下次跳过重建)</span>
+├── <span style="color:var(--purple)">build-image</span>         <span class="cm"># 生成的 guestfish 脚本</span>
+├── <span style="color:var(--cyan)">seed.tar.xz</span>         <span class="cm"># 镜像指纹 + rsdk 配置快照</span>
+├── <span style="color:var(--text2)">config.yaml</span>         <span class="cm"># 构建参数记录</span>
+└── <span style="color:var(--text2)">debs/</span>               <span class="cm"># 本地 .deb 包缓存</span></pre></div>
+
+      <div class="info-box exec">
+        <strong data-zh="烧录镜像：" data-en="Flash the image:">烧录镜像：</strong>
+        <code>rsdk write-image out/rock-5t_bookworm_kde/output.img /dev/sdX</code>
+      </div>
+      <div class="info-box exec">
+        <strong data-zh="Chroot 检查：" data-en="Chroot inspection:">Chroot 检查：</strong>
+        <code>rsdk chroot out/rock-5t_bookworm_kde/output.img</code>
+      </div>
+      <div class="info-box data">
+        <strong data-zh="缓存机制：" data-en="Cache mechanism:">缓存机制：</strong> data-zh="如果 rootfs.tar 已存在且非空，下次 rsdk build 会跳过 bdebstrap 阶段，直接从步骤 6 开始重新生成镜像。使用 --no-cache 强制重建。" data-en="If rootfs.tar exists and is non-empty, next rsdk build skips bdebstrap and starts from step 6. Use --no-cache to force rebuild.">下次构建时若 rootfs.tar 存在则跳过 bdebstrap，直接从镜像生成开始。使用 <code>--no-cache</code> 强制重建。
+      </div>
+    </div></div>
+  </div>
+</div>
+
+</div><!-- /timeline -->
+</div><!-- /content -->
+
+<script src="rock5t-build-trace.js"></script>
+</body>
+</html>
