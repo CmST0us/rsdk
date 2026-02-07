@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Kernel & U-Boot Build Lifecycle - RSDK</title>
+<link rel="stylesheet" href="rock5t-build-trace.css">
+</head>
+<body>
+
+<div class="topbar">
+  <h1>RSDK <span data-zh="内核 &amp; U-Boot 构建全生命周期" data-en="Kernel &amp; U-Boot Build Lifecycle">内核 &amp; U-Boot 构建全生命周期</span></h1>
+  <div class="topbar-right">
+    <button onclick="expandAll()" data-zh="全部展开" data-en="Expand All">全部展开</button>
+    <button onclick="collapseAll()" data-zh="全部折叠" data-en="Collapse All">全部折叠</button>
+    <button id="tb" onclick="toggleTheme()">&#9728; Light</button>
+    <button id="lb" onclick="toggleLang()">EN</button>
+    <a href="index.html" style="color:var(--text2);font-size:.82em;text-decoration:none;padding:5px 10px;border:1px solid var(--border);border-radius:6px">&larr; <span data-zh="架构文档" data-en="Architecture">架构文档</span></a>
+    <a href="rock5t-build-trace.html" style="color:var(--text2);font-size:.82em;text-decoration:none;padding:5px 10px;border:1px solid var(--border);border-radius:6px"><span data-zh="镜像构建追踪" data-en="Image Build Trace">镜像构建追踪</span></a>
+  </div>
+</div>
+<div class="progress-track"><div class="progress-bar" id="pbar"></div></div>
+
+<div class="content">
+
+<!-- Hero -->
+<div class="hero">
+  <h2 data-zh="Linux 内核 &amp; U-Boot 构建全生命周期" data-en="Linux Kernel &amp; U-Boot Full Build Lifecycle">Linux 内核 &amp; U-Boot 构建全生命周期</h2>
+  <p data-zh="RSDK 不直接编译内核和 U-Boot 源码。它通过基础设施模板系统 (infra-package) 生成独立的 GitHub 仓库，每个仓库包含完整的 Makefile、debian/ 打包配置和 CI/CD workflow，在 CI 中完成交叉编译并打包为 .deb，最终通过 APT 仓库分发到镜像构建流程中。"
+     data-en="RSDK does not compile kernel and U-Boot source code directly. It uses an infrastructure template system (infra-package) to generate independent GitHub repos, each with complete Makefiles, debian/ packaging configs and CI/CD workflows. Cross-compilation and .deb packaging happen in CI, then distributed via APT repos to the image build pipeline.">
+     RSDK 不直接编译内核和 U-Boot 源码。它通过基础设施模板系统生成独立的 GitHub 仓库，在 CI 中交叉编译并打包为 .deb，通过 APT 仓库分发到镜像构建中。
+  </p>
+  <div class="hero-meta">
+    <span class="hero-tag t1" data-zh="模板驱动" data-en="Template-Driven">模板驱动</span>
+    <span class="hero-tag t2" data-zh="CI 交叉编译" data-en="CI Cross-Compile">CI 交叉编译</span>
+    <span class="hero-tag t3" data-zh="Debian 打包" data-en="Debian Packaging">Debian 打包</span>
+    <span class="hero-tag t4" data-zh="APT 分发" data-en="APT Distribution">APT 分发</span>
+  </div>
+</div>
+
+<!-- ====== OVERVIEW DIAGRAM ====== -->
+<div style="margin-bottom:32px">
+  <h3 style="margin-bottom:16px;color:var(--heading)" data-zh="&#128205; 全局流程总览" data-en="&#128205; Global Process Overview">&#128205; 全局流程总览</h3>
+  <div class="fc">
+    <div class="fc-node" style="border-color:var(--purple)"><h4 data-zh="1. infra-package 模板 (Jsonnet)" data-en="1. infra-package Template (Jsonnet)">1. infra-package 模板</h4><p data-zh="rsdk infra-package-update 生成仓库配置" data-en="rsdk infra-package-update generates repo configs">Jsonnet &rarr; Makefile + debian/ + CI workflow</p></div>
+    <div class="fc-arr">&#8595;</div>
+    <div class="fc-node" style="border-color:var(--blue)"><h4 data-zh="2. radxa-pkg GitHub 仓库" data-en="2. radxa-pkg GitHub Repos">2. radxa-pkg/* 仓库</h4><p data-zh="每个内核/U-Boot fork 一个独立仓库 (含 src/ git submodule)" data-en="One repo per kernel/U-Boot fork (with src/ git submodule)">linux-rockchip / u-boot-rockchip / ...</p></div>
+    <div class="fc-arr">&#8595;</div>
+    <div class="fc-node" style="border-color:var(--green)"><h4 data-zh="3. GitHub Actions CI 构建" data-en="3. GitHub Actions CI Build">3. CI 交叉编译 + debuild</h4><p data-zh="make build → make deb → .deb 包" data-en="make build → make deb → .deb packages">aarch64-linux-gnu-* 交叉编译 &rarr; .deb</p></div>
+    <div class="fc-arr">&#8595;</div>
+    <div class="fc-node" style="border-color:var(--orange)"><h4 data-zh="4. GitHub Release 发布" data-en="4. GitHub Release Publish">4. GitHub Release</h4><p data-zh="linux-image-*.deb, u-boot-*.deb 发布到 Release" data-en="linux-image-*.deb, u-boot-*.deb published to Release">.deb + pkg.conf + VERSION</p></div>
+    <div class="fc-arr">&#8595;</div>
+    <div class="fc-node" style="border-color:var(--pink)"><h4 data-zh="5. radxa-repo APT 仓库" data-en="5. radxa-repo APT Repository">5. APT 仓库 (GitHub Pages)</h4><p data-zh="infra-repo-update → aptly → GPG 签名 → deploy" data-en="infra-repo-update → aptly → GPG signed → deploy">radxa-repo.github.io/bookworm/</p></div>
+    <div class="fc-arr">&#8595;</div>
+    <div class="fc-node" style="border-color:var(--cyan)"><h4 data-zh="6. rsdk build 镜像构建" data-en="6. rsdk build Image Build">6. rsdk build 消费</h4><p data-zh="bdebstrap essential-hooks: apt install linux-image-rock-5t u-boot-rock-5t" data-en="bdebstrap essential-hooks: apt install linux-image-rock-5t u-boot-rock-5t">apt install linux-image-rock-5t u-boot-rock-5t</p></div>
+  </div>
+</div>
+
+<!-- ============================== TIMELINE ============================== -->
+<div class="timeline">
+
+<!-- ========== PHASE A: Template Generation ========== -->
+<div class="step" id="sa">
+  <div class="step-marker phase-config">A</div>
+  <div class="step-card open">
+    <div class="step-header">
+      <div class="step-title">
+        <h3 data-zh="Phase A: 仓库模板生成 (infra-package)" data-en="Phase A: Repository Template Generation (infra-package)">Phase A: 仓库模板生成 (infra-package)</h3>
+        <div class="subtitle" data-zh="rsdk infra-package-update 用 Jsonnet 为每个内核/U-Boot fork 生成完整的仓库配置" data-en="rsdk infra-package-update uses Jsonnet to generate complete repo configs for each kernel/U-Boot fork">为每个内核/U-Boot fork 生成完整的仓库配置</div>
+      </div>
+      <span class="step-file">rsdk-infra-package-update</span>
+      <span class="step-arrow">&#9654;</span>
+    </div>
+    <div class="step-body"><div class="step-body-inner">
+      <div class="info-box exec">
+        <strong data-zh="执行命令：" data-en="Execute command:">执行命令：</strong>
+        <code>$ rsdk infra-package-update linux-rockchip</code>
+      </div>
+      <div class="info-box resolve">
+        <strong data-zh="命令行为：" data-en="Command behavior:">命令行为：</strong> data-zh="rsdk-infra-package-update 实际上是 rsdk-infra-update 的符号链接，通过 $SCRIPT_NAME 识别模式后，将：" data-en="rsdk-infra-package-update is a symlink to rsdk-infra-update. Based on $SCRIPT_NAME, it will:"><br>
+        1. <span data-zh="克隆或拉取" data-en="Clone or pull">克隆或拉取</span> <code>radxa-pkg/linux-rockchip</code> <span data-zh="到" data-en="to">到</span> <code>out/infra/linux-rockchip/</code><br>
+        2. <span data-zh="执行 Jsonnet 模板引擎" data-en="Execute Jsonnet template engine">执行 Jsonnet 模板引擎</span>：<code>jsonnet --tla-str target=linux-rockchip ... template.jsonnet --multi $OUTPUT</code><br>
+        3. <span data-zh="推送生成的文件到 GitHub 仓库" data-en="Push generated files to GitHub repo">推送到 GitHub 仓库</span>
+      </div>
+
+      <!-- Sub: template.jsonnet -->
+      <div class="sub-step">
+        <div class="sub-step-header"><span class="arr">&#9654;</span> <span data-zh="A1. template.jsonnet — 生成文件清单" data-en="A1. template.jsonnet — Generated File Manifest">A1. template.jsonnet — 生成文件清单</span></div>
+        <div class="sub-step-body"><div class="sub-step-body-inner">
+          <div class="info-box data">
+            <strong data-zh="Jsonnet 模板按包类型 (linux/u-boot/generic) 生成不同文件：" data-en="Jsonnet template generates different files by package type:">按包类型生成不同文件：</strong>
+          </div>
+          <div class="code"><div class="code-head"><span>template.jsonnet (simplified)</span></div>
+<pre><span class="kw">function</span>(target, build_org, repo_org, pkg_org, git_rev, new_repo) {
+  <span class="cm">// 所有包类型共享的文件</span>
+  <span class="s">"Makefile"</span>:           Makefile(target),    <span class="cm">// 通用 Makefile</span>
+  <span class="s">"Makefile.extra"</span>:     Makefile_extra(target), <span class="cm">// linux 或 u-boot 专用</span>
+  <span class="s">"debian/control"</span>:     control(target),     <span class="cm">// Debian 包定义</span>
+  <span class="s">"debian/changelog"</span>:   changelog(target),
+  <span class="s">"debian/copyright"</span>:   copyright(target),
+  <span class="s">"debian/rules"</span>:       rules,
+  <span class="s">"README.md"</span>:          readme(target),
+
+  <span class="cm">// CI/CD workflows</span>
+  <span class="s">".github/workflows/release.yaml"</span>: release_workflow(),
+  <span class="s">".github/workflows/new_version.yaml"</span>: new_version_workflow(),
+  ...
+}</pre></div>
+        </div></div>
+      </div>
+
+      <!-- Sub: Linux Makefile -->
+      <div class="sub-step">
+        <div class="sub-step-header"><span class="arr">&#9654;</span> <span data-zh="A2. Makefile.linux — Linux 内核编译规则" data-en="A2. Makefile.linux — Linux Kernel Build Rules">A2. Makefile.linux — Linux 内核编译规则</span></div>
+        <div class="sub-step-body"><div class="sub-step-body-inner">
+          <div class="code"><div class="code-head"><span>Makefile.linux.jsonnet (target=linux-rockchip)</span><button class="cp" onclick="cp(this)">Copy</button></div>
+<pre><span class="cm"># 由 rsdk infra-package-update 自动生成</span>
+
+<span class="v">KERNEL_FORK</span> ?= <span class="s">rockchip</span>          <span class="cm"># 从 target "linux-rockchip" 提取</span>
+<span class="v">ARCH</span> ?= <span class="s">arm64</span>
+<span class="v">CROSS_COMPILE</span> ?= <span class="s">aarch64-linux-gnu-</span>
+<span class="v">KERNEL_DEFCONFIG</span> ?= <span class="s">defconfig radxa.config</span>
+
+<span class="cm"># 核心编译命令 — 通过 KMAKE 宏封装 make 参数</span>
+<span class="v">KMAKE</span> ?= $(MAKE) -C <span class="s">"$(SRC-KERNEL)"</span> -j$(nproc) \
+    ARCH=<span class="v">$(ARCH)</span> CROSS_COMPILE=<span class="v">$(CROSS_COMPILE)</span> \
+    HOSTCC=<span class="v">$(CROSS_COMPILE)</span>gcc \
+    KDEB_COMPRESS=<span class="s">"xz"</span> \
+    LOCALVERSION=-$(VERSION)-<span class="v">$(KERNEL_FORK)</span> \
+    KERNELRELEASE=$(VERSION)-<span class="v">$(KERNEL_FORK)</span>
+
+<span class="cm"># 构建流程: defconfig → 全量编译 → bindeb-pkg</span>
+<span class="fn">build</span>: pre_build <span class="fn">build-defconfig</span> <span class="fn">build-bindeb</span> post_build
+
+<span class="fn">build-defconfig</span>:
+    $(KMAKE) <span class="v">$(KERNEL_DEFCONFIG)</span>       <span class="cm"># defconfig + radxa.config</span>
+
+<span class="fn">build-all</span>:
+    $(KMAKE) all                        <span class="cm"># vmlinux + modules + dtbs</span>
+
+<span class="fn">build-bindeb</span>: build-all
+    $(KMAKE) <span class="fn">bindeb-pkg</span>                 <span class="cm"># 内核自带的 deb 打包目标</span>
+    mv linux-*_arm64.deb ../           <span class="cm"># 移动到上级目录供 debuild 收集</span></pre></div>
+          <div class="info-box data">
+            <strong data-zh="关键点：" data-en="Key points:">关键点：</strong><br>
+            &bull; <code>SRC-KERNEL = src</code> <span data-zh="— 内核源码通过 git submodule 引入" data-en="— kernel source included via git submodule">— 内核源码通过 git submodule 引入</span><br>
+            &bull; <code>KERNEL_DEFCONFIG = defconfig radxa.config</code> <span data-zh="— 使用上游 defconfig + Radxa 定制配置叠加" data-en="— upstream defconfig + Radxa custom config overlay">— 上游 defconfig + Radxa 定制叠加</span><br>
+            &bull; <span data-zh="Radxa 定制配置通过 patch 文件注入:" data-en="Radxa custom config injected via patch:">Radxa 定制配置通过 patch 注入:</span> <code>debian/patches/linux/0001-feat-Radxa-common-kernel-config.patch</code><br>
+            &bull; <code>bindeb-pkg</code> <span data-zh="是 Linux 内核自带的 Debian 打包目标，生成 linux-image-*.deb 和 linux-headers-*.deb" data-en="is the Linux kernel's built-in Debian packaging target, generating linux-image-*.deb and linux-headers-*.deb">— 内核自带的 Debian 打包目标</span>
+          </div>
+        </div></div>
+      </div>
+
+      <!-- Sub: U-Boot Makefile -->
+      <div class="sub-step">
+        <div class="sub-step-header"><span class="arr">&#9654;</span> <span data-zh="A3. Makefile.u-boot — U-Boot 编译规则" data-en="A3. Makefile.u-boot — U-Boot Build Rules">A3. Makefile.u-boot — U-Boot 编译规则</span></div>
+        <div class="sub-step-body"><div class="sub-step-body-inner">
+          <div class="code"><div class="code-head"><span>Makefile.u-boot.jsonnet (target=u-boot-rockchip)</span><button class="cp" onclick="cp(this)">Copy</button></div>
+<pre><span class="cm"># 由 rsdk infra-package-update 自动生成</span>
+
+<span class="v">UBOOT_FORK</span> ?= <span class="s">rockchip</span>
+<span class="v">ARCH</span> ?= <span class="s">arm</span>
+<span class="v">CROSS_COMPILE</span> ?= <span class="s">aarch64-linux-gnu-</span>
+
+<span class="v">UMAKE</span> ?= $(MAKE) -C <span class="s">"$(SRC-UBOOT)"</span> -j$(nproc) \
+    ARCH=<span class="v">$(ARCH)</span> CROSS_COMPILE=<span class="v">$(CROSS_COMPILE)</span>
+
+<span class="v">UBOOT_PRODUCTS</span> ?=   <span class="cm"># 由 Makefile.local 定义具体产品列表</span>
+<span class="v">SRC-UBOOT</span> := src     <span class="cm"># U-Boot 源码 (git submodule)</span>
+<span class="v">DIR-OUTPUT</span> := out     <span class="cm"># 编译输出目录</span>
+
+<span class="cm"># 构建: 依次编译每个 UBOOT_PRODUCTS 定义的产品</span>
+<span class="fn">build</span>: $(DIR-OUTPUT) $(SRC-UBOOT) pre_build <span class="v">$(UBOOT_PRODUCTS)</span> post_build
+<span class="cm"># 每个产品 target 在 Makefile.local 中定义：</span>
+<span class="cm">#   rock-5t: $(SRC-UBOOT)</span>
+<span class="cm">#       $(UMAKE) rock-5t_defconfig</span>
+<span class="cm">#       $(UMAKE)</span>
+<span class="cm">#       cp idbloader.img u-boot.itb → out/rock-5t/</span>
+<span class="cm">#       生成 setup.sh 安装脚本</span></pre></div>
+          <div class="info-box data">
+            <strong data-zh="关键区别：" data-en="Key differences:">关键区别：</strong><br>
+            &bull; <span data-zh="U-Boot 一个仓库支持多个产品 (UBOOT_PRODUCTS 列表)，不同于内核一个仓库一个 fork" data-en="U-Boot: one repo for multiple products (UBOOT_PRODUCTS list), unlike kernel's one-repo-one-fork">U-Boot 一个仓库支持多个产品 (UBOOT_PRODUCTS)</span><br>
+            &bull; <span data-zh="编译输出到 out/{product}/ 目录，包含 idbloader.img, u-boot.itb 和 setup.sh" data-en="Output to out/{product}/ dir, containing idbloader.img, u-boot.itb, and setup.sh">输出到 out/{product}/ 目录</span><br>
+            &bull; <code>debian/u-boot.install</code>: <code>out/* usr/lib/u-boot/</code> <span data-zh="— 所有产品的输出打包到一个 .deb" data-en="— all product outputs packaged into one .deb">— 打包到一个 .deb</span>
+          </div>
+        </div></div>
+      </div>
+
+      <!-- Sub: debian/control -->
+      <div class="sub-step">
+        <div class="sub-step-header"><span class="arr">&#9654;</span> <span data-zh="A4. debian/control — Debian 包元数据" data-en="A4. debian/control — Debian Package Metadata">A4. debian/control — Debian 包定义</span></div>
+        <div class="sub-step-body"><div class="sub-step-body-inner">
+          <div class="code"><div class="code-head"><span data-zh="Linux 内核 debian/control (control.linux.jsonnet)" data-en="Linux kernel debian/control">Linux 内核 control.linux.jsonnet</span></div>
+<pre>Source: <span class="v">linux-rockchip</span>
+Build-Depends: flex, bison, bc, libncurses-dev, libssl-dev,
+               cpio, kmod, rsync, zstd, ...
+
+<span class="cm"># Meta 包：依赖内核实际编译出的 versioned 包</span>
+Package: <span class="fn">linux-image</span>
+Depends: radxa-overlays-dkms,
+         <span class="v">linux-image-${binary:Version}-rockchip</span>
+
+Package: <span class="fn">linux-headers</span>
+Depends: <span class="v">linux-headers-${binary:Version}-rockchip</span></pre></div>
+          <div class="code"><div class="code-head"><span data-zh="U-Boot debian/control (control.u-boot.jsonnet)" data-en="U-Boot debian/control">U-Boot control.u-boot.jsonnet</span></div>
+<pre>Source: <span class="v">u-boot-rockchip</span>
+Build-Depends: flex, bison, python3-setuptools, swig,
+               python3-pyelftools, crossbuild-essential-armhf, ...
+
+Package: <span class="fn">u-boot-rockchip</span>
+Description: U-Boot based on <span class="v">rockchip</span>
+
+<span class="cm"># 产品 Meta 包：每个产品一个</span>
+Package: <span class="fn">u-boot-product</span>
+Depends: u-boot-rockchip</pre></div>
+        </div></div>
+      </div>
+    </div></div>
+  </div>
+</div>
+
+<!-- ========== PHASE B: CI Build ========== -->
+<div class="step" id="sb">
+  <div class="step-marker phase-rootfs">B</div>
+  <div class="step-card">
+    <div class="step-header">
+      <div class="step-title">
+        <h3 data-zh="Phase B: CI 交叉编译与 Debian 打包" data-en="Phase B: CI Cross-Compilation & Debian Packaging">Phase B: CI 交叉编译与 Debian 打包</h3>
+        <div class="subtitle" data-zh="GitHub Actions 在 DevContainer 中执行 make dch + make deb，使用 QEMU 和交叉编译工具链" data-en="GitHub Actions executes make dch + make deb in DevContainer with QEMU and cross-compile toolchain">GitHub Actions DevContainer 中构建</div>
+      </div>
+      <span class="step-file">.github/workflows/release.yaml</span>
+      <span class="step-arrow">&#9654;</span>
+    </div>
+    <div class="step-body"><div class="step-body-inner">
+
+      <div class="sub-step">
+        <div class="sub-step-header"><span class="arr">&#9654;</span> <span data-zh="B1. Linux 内核构建流程" data-en="B1. Linux Kernel Build Flow">B1. Linux 内核构建流程</span></div>
+        <div class="sub-step-body"><div class="sub-step-body-inner">
+          <div class="fc">
+            <div class="fc-node"><h4>git checkout + submodules</h4><p data-zh="拉取仓库 + src/ 内核源码 submodule" data-en="Pull repo + src/ kernel source submodule">radxa-pkg/linux-rockchip + src/ submodule</p></div>
+            <div class="fc-arr">&#8595;</div>
+            <div class="fc-node"><h4>make dch</h4><p data-zh="git-buildpackage 从 git log 生成 debian/changelog" data-en="git-buildpackage generates debian/changelog from git log">gbp dch &rarr; debian/changelog (版本号 + 变更记录)</p></div>
+            <div class="fc-arr">&#8595;</div>
+            <div class="fc-node"><h4>make build-defconfig</h4><p data-zh="$(KMAKE) defconfig radxa.config → .config" data-en="$(KMAKE) defconfig radxa.config → .config">defconfig + radxa.config &rarr; .config</p></div>
+            <div class="fc-arr">&#8595;</div>
+            <div class="fc-node" style="border-color:var(--orange)"><h4>make build-all</h4><p data-zh="$(KMAKE) all — aarch64-linux-gnu-* 交叉编译内核、模块、DTBs" data-en="$(KMAKE) all — aarch64-linux-gnu-* cross-compile kernel, modules, DTBs">aarch64-linux-gnu-gcc &rarr; vmlinux + modules + DTBs</p></div>
+            <div class="fc-arr">&#8595;</div>
+            <div class="fc-node" style="border-color:var(--green)"><h4>make build-bindeb</h4><p data-zh="$(KMAKE) bindeb-pkg — 内核自带的 Debian 打包" data-en="$(KMAKE) bindeb-pkg — kernel built-in Debian packaging">内核 bindeb-pkg &rarr; linux-image-*.deb + linux-headers-*.deb</p></div>
+            <div class="fc-arr">&#8595;</div>
+            <div class="fc-node"><h4>make deb (debuild)</h4><p data-zh="debuild 封装 meta 包 (linux-image 依赖 linux-image-$VERSION-rockchip)" data-en="debuild wraps meta packages (linux-image depends linux-image-$VERSION-rockchip)">debuild &rarr; meta 包 linux-image-rock-5t.deb</p></div>
+          </div>
+          <div class="info-box data">
+            <strong data-zh="输出的 .deb 包：" data-en="Output .deb packages:">输出 .deb：</strong><br>
+            &bull; <code>linux-image-6.1.75-1-rockchip_arm64.deb</code> <span style="color:var(--text2)" data-zh="— 内核镜像 (vmlinuz + DTBs + modules)" data-en="— kernel image (vmlinuz + DTBs + modules)">— 内核镜像</span><br>
+            &bull; <code>linux-headers-6.1.75-1-rockchip_arm64.deb</code> <span style="color:var(--text2)" data-zh="— 内核头文件 (用于 DKMS 模块编译)" data-en="— kernel headers (for DKMS module building)">— 内核头文件</span><br>
+            &bull; <code>linux-image-rock-5t_all.deb</code> <span style="color:var(--text2)" data-zh="— meta 包 (依赖上述 versioned 包)" data-en="— meta package (depends on versioned packages above)">— meta 包</span><br>
+            &bull; <code>linux-headers-rock-5t_all.deb</code> <span style="color:var(--text2)">— meta 包</span>
+          </div>
+        </div></div>
+      </div>
+
+      <div class="sub-step">
+        <div class="sub-step-header"><span class="arr">&#9654;</span> <span data-zh="B2. U-Boot 构建流程" data-en="B2. U-Boot Build Flow">B2. U-Boot 构建流程</span></div>
+        <div class="sub-step-body"><div class="sub-step-body-inner">
+          <div class="fc">
+            <div class="fc-node"><h4>git checkout + submodules</h4><p>radxa-pkg/u-boot-rockchip + src/ submodule</p></div>
+            <div class="fc-arr">&#8595;</div>
+            <div class="fc-node"><h4>make dch</h4><p>gbp dch &rarr; debian/changelog</p></div>
+            <div class="fc-arr">&#8595;</div>
+            <div class="fc-node" style="border-color:var(--orange)"><h4 data-zh="make build (UBOOT_PRODUCTS)" data-en="make build (UBOOT_PRODUCTS)">make build</h4><p data-zh="遍历 UBOOT_PRODUCTS 列表，为每个产品编译" data-en="Iterate UBOOT_PRODUCTS list, compile for each product">rock-5t: defconfig &rarr; make &rarr; idbloader.img + u-boot.itb</p></div>
+            <div class="fc-arr">&#8595;</div>
+            <div class="fc-node"><h4 data-zh="收集到 out/" data-en="Collect to out/">out/{product}/</h4><p data-zh="每个产品目录包含: idbloader.img, u-boot.itb, setup.sh" data-en="Each product dir contains: idbloader.img, u-boot.itb, setup.sh">out/rock-5t/idbloader.img, u-boot.itb, setup.sh</p></div>
+            <div class="fc-arr">&#8595;</div>
+            <div class="fc-node" style="border-color:var(--green)"><h4>make deb (debuild)</h4><p data-zh="debian/u-boot.install: 'out/* usr/lib/u-boot/' 将所有产品打入一个 .deb" data-en="debian/u-boot.install: 'out/* usr/lib/u-boot/' packs all products into one .deb">out/* &rarr; usr/lib/u-boot/ &rarr; u-boot-rockchip.deb</p></div>
+          </div>
+          <div class="info-box data">
+            <strong data-zh="输出的 .deb 包：" data-en="Output .deb packages:">输出 .deb：</strong><br>
+            &bull; <code>u-boot-rockchip_all.deb</code> <span style="color:var(--text2)" data-zh="— 包含所有 Rockchip 产品的 U-Boot 二进制" data-en="— contains U-Boot binaries for all Rockchip products">— 所有 Rockchip 产品的 U-Boot</span><br>
+            &bull; <code>u-boot-rock-5t_all.deb</code> <span style="color:var(--text2)" data-zh="— 产品 meta 包 (依赖 u-boot-rockchip)" data-en="— product meta package (depends u-boot-rockchip)">— 产品 meta 包</span><br>
+            <strong data-zh="U-Boot .deb 内部结构：" data-en="U-Boot .deb internal structure:">deb 内部结构：</strong><br>
+            <code>/usr/lib/u-boot/rock-5t/idbloader.img</code><br>
+            <code>/usr/lib/u-boot/rock-5t/u-boot.itb</code><br>
+            <code>/usr/lib/u-boot/rock-5t/setup.sh</code> <span style="color:var(--text2)" data-zh="← 镜像构建时被 guestfish 调用" data-en="← called by guestfish during image build">&larr; 被 guestfish 调用</span>
+          </div>
+        </div></div>
+      </div>
+    </div></div>
+  </div>
+</div>
+
+<!-- ========== PHASE C: Release & APT ========== -->
+<div class="step" id="sc">
+  <div class="step-marker phase-image">C</div>
+  <div class="step-card">
+    <div class="step-header">
+      <div class="step-title">
+        <h3 data-zh="Phase C: 发布到 GitHub Release 和 APT 仓库" data-en="Phase C: Publish to GitHub Release & APT Repository">Phase C: 发布到 GitHub Release 和 APT 仓库</h3>
+        <div class="subtitle" data-zh="CI 构建成功后自动发布 .deb，然后触发 APT 仓库更新" data-en="After successful CI build, .debs are auto-published, then APT repo update is triggered">CI 构建 → Release → APT 仓库 → 签名 → GitHub Pages</div>
+      </div>
+      <span class="step-file">release.yaml → infra-repo-update</span>
+      <span class="step-arrow">&#9654;</span>
+    </div>
+    <div class="step-body"><div class="step-body-inner">
+      <div class="fc">
+        <div class="fc-node"><h4 data-zh="CI 版本检查" data-en="CI Version Check">CI 版本检查</h4><p data-zh="dpkg-parsechangelog -S Distribution ≠ 'UNRELEASED' → 可发布" data-en="dpkg-parsechangelog -S Distribution ≠ 'UNRELEASED' → releasable">Distribution ≠ 'UNRELEASED' &rarr; 继续</p></div>
+        <div class="fc-arr">&#8595;</div>
+        <div class="fc-node"><h4>GitHub Release</h4><p data-zh="上传 .deb + pkg.conf + VERSION → GitHub Release tag" data-en="Upload .deb + pkg.conf + VERSION → GitHub Release tag">softprops/action-gh-release &rarr; tag + .deb</p></div>
+        <div class="fc-arr">&#8595;</div>
+        <div class="fc-node"><h4 data-zh="触发 APT 仓库更新" data-en="Trigger APT Repo Update">infra-repo-update (test)</h4><p data-zh="repository_dispatch → radxa-repo/bookworm-test → update.yaml" data-en="repository_dispatch → radxa-repo/bookworm-test → update.yaml">dispatch &rarr; bookworm-test 仓库 update.yaml</p></div>
+        <div class="fc-arr">&#8595;</div>
+        <div class="fc-node"><h4 data-zh="APT 仓库构建" data-en="APT Repo Build">build.yaml (radxa-repo)</h4><p data-zh="infra-pkg-download → infra-repo-sync (aptly) → GPG 签名 → GitHub Pages 部署" data-en="infra-pkg-download → infra-repo-sync (aptly) → GPG sign → GitHub Pages deploy">aptly + GPG 签名 &rarr; GitHub Pages</p></div>
+      </div>
+      <div class="info-box resolve">
+        <strong>pkg.conf.template</strong> <span data-zh="— 控制包发布到哪些 suite：" data-en="— controls which suites packages are published to:">— 发布目标 suite：</span>
+        <code>buster, bullseye, bookworm, trixie, sid, focal, jammy, noble</code> + 对应的 <code>*-test</code> 变体
+      </div>
+      <div class="info-box exec">
+        <strong data-zh="APT 仓库的最终地址：" data-en="Final APT repository URL:">APT 仓库地址：</strong><br>
+        <code>https://radxa-repo.github.io/bookworm/</code> <span style="color:var(--text2)" data-zh="(通用 Radxa 包)" data-en="(generic Radxa packages)">(通用 Radxa 包)</span><br>
+        <code>https://radxa-repo.github.io/rk3588-bookworm/</code> <span style="color:var(--text2)" data-zh="(RK3588 SoC 专用包)" data-en="(RK3588 SoC-specific packages)">(RK3588 专用包)</span>
+      </div>
+    </div></div>
+  </div>
+</div>
+
+<!-- ========== PHASE D: Image Consumption ========== -->
+<div class="step" id="sd">
+  <div class="step-marker phase-output">D</div>
+  <div class="step-card">
+    <div class="step-header">
+      <div class="step-title">
+        <h3 data-zh="Phase D: rsdk build 消费内核和 U-Boot" data-en="Phase D: rsdk build Consumes Kernel & U-Boot">Phase D: rsdk build 消费内核和 U-Boot</h3>
+        <div class="subtitle" data-zh="镜像构建时通过 APT 安装预编译的内核和 U-Boot .deb 包" data-en="Image build installs pre-compiled kernel and U-Boot .deb packages via APT">通过 APT 安装预编译的 .deb，然后 guestfish 写入镜像</div>
+      </div>
+      <span class="step-file">core.libjsonnet → image.jsonnet</span>
+      <span class="step-arrow">&#9654;</span>
+    </div>
+    <div class="step-body"><div class="step-body-inner">
+
+      <div class="sub-step">
+        <div class="sub-step-header"><span class="arr">&#9654;</span> <span data-zh="D1. essential-hooks 中安装内核和 U-Boot" data-en="D1. Install kernel & U-Boot in essential-hooks">D1. bdebstrap essential-hooks 安装</span></div>
+        <div class="sub-step-body"><div class="sub-step-body-inner">
+          <div class="code"><div class="code-head"><span>core.libjsonnet essential-hooks (rock-5t)</span><button class="cp" onclick="cp(this)">Copy</button></div>
+<pre><span class="cm"># 1. 安装基础工具</span>
+apt install gcc rsetup radxa-bootutils python-is-python3 initramfs-tools zstd
+
+<span class="cm"># 2. 挂载临时 EFI 分区</span>
+mount -t tmpfs rsdk <span class="s">"$1/boot/efi"</span>
+
+<span class="cm"># 3. 安装 U-Boot 和内核头文件</span>
+apt install <span class="fn">u-boot-rock-5t</span> <span class="fn">linux-headers-rock-5t</span>
+<span class="cm">#   u-boot-rock-5t → 依赖 u-boot-rockchip</span>
+<span class="cm">#   → 安装 /usr/lib/u-boot/rock-5t/{idbloader.img, u-boot.itb, setup.sh}</span>
+<span class="cm">#   linux-headers-rock-5t → 依赖 linux-headers-6.1.75-1-rockchip</span>
+
+<span class="cm"># 4. 安装内核镜像</span>
+apt install <span class="fn">linux-image-rock-5t</span>
+<span class="cm">#   → 依赖 radxa-overlays-dkms + linux-image-6.1.75-1-rockchip</span>
+<span class="cm">#   → /boot/vmlinuz-6.1.75-1-rockchip</span>
+<span class="cm">#   → /lib/modules/6.1.75-1-rockchip/</span>
+<span class="cm">#   → /usr/lib/linux-image-6.1.75-1-rockchip/*.dtb</span>
+
+<span class="cm"># 5. 安装产品 task 包 (包含设备树覆盖等)</span>
+apt install <span class="v">--install-recommends</span> <span class="fn">task-rock-5t</span>
+
+<span class="cm"># 6. 全量升级</span>
+apt full-upgrade --allow-downgrades</pre></div>
+        </div></div>
+      </div>
+
+      <div class="sub-step">
+        <div class="sub-step-header"><span class="arr">&#9654;</span> <span data-zh="D2. customize-hooks 生成引导配置" data-en="D2. customize-hooks Generate Boot Config">D2. customize-hooks 生成引导配置</span></div>
+        <div class="sub-step-body"><div class="sub-step-body-inner">
+          <div class="code"><div class="code-head"><span data-zh="rootfs.jsonnet customize-hooks" data-en="rootfs.jsonnet customize-hooks">rootfs.jsonnet customize-hooks</span></div>
+<pre><span class="cm"># 1. 生成 initramfs</span>
+chroot <span class="s">"$1"</span> sh -c <span class="s">"SYSTEMD_RELAX_ESP_CHECKS=1 update-initramfs -c -k all"</span>
+
+<span class="cm"># 2. 生成 extlinux.conf (U-Boot 引导菜单)</span>
+chroot <span class="s">"$1"</span> sh -c <span class="s">"u-boot-update"</span>
+<span class="cm"># → /boot/extlinux/extlinux.conf 包含内核路径和 DTB 配置</span></pre></div>
+        </div></div>
+      </div>
+
+      <div class="sub-step">
+        <div class="sub-step-header"><span class="arr">&#9654;</span> <span data-zh="D3. guestfish 写入 U-Boot Bootloader" data-en="D3. guestfish Writes U-Boot Bootloader">D3. guestfish 写入 U-Boot Bootloader</span></div>
+        <div class="sub-step-body"><div class="sub-step-body-inner">
+          <div class="code"><div class="code-head"><span>image.jsonnet (u-boot installation)</span><button class="cp" onclick="cp(this)">Copy</button></div>
+<pre><span class="cm"># guestfish 将 rootfs 部署到镜像后：</span>
+
+<span class="cm"># 1. 从 rootfs 中提取 U-Boot 文件</span>
+copy-out /usr/lib/u-boot/ <span class="s">"temp_dir"</span>
+<span class="cm"># → temp_dir/u-boot/rock-5t/idbloader.img</span>
+<span class="cm"># → temp_dir/u-boot/rock-5t/u-boot.itb</span>
+<span class="cm"># → temp_dir/u-boot/rock-5t/setup.sh</span>
+
+<span class="cm"># 2. 关闭 guestfish 虚拟机</span>
+shutdown
+
+<span class="cm"># 3. 执行 U-Boot 安装脚本 — 将 bootloader 写入磁盘预留区域</span>
+chmod +x <span class="s">"temp_dir/u-boot/rock-5t/setup.sh"</span>
+<span class="s">"temp_dir/u-boot/rock-5t/setup.sh"</span> update_bootloader <span class="s">"output.img"</span> 512
+<span class="cm"># → dd if=idbloader.img of=output.img seek=64 conv=notrunc</span>
+<span class="cm"># → dd if=u-boot.itb of=output.img seek=16384 conv=notrunc</span>
+<span class="cm"># 写入 GPT 预留的扇区 0-32767 (前 16MB)</span></pre></div>
+
+          <div class="part-diagram">
+            <div class="part" style="background:rgba(244,114,182,.2);color:var(--pink);flex:0 0 8%">U-Boot<span>0-32767</span></div>
+            <div class="part p-config">config<span>32768</span></div>
+            <div class="part p-efi">EFI<span>65536</span></div>
+            <div class="part p-root">rootfs (kernel + modules + DTBs)<span>681536+</span></div>
+          </div>
+          <div class="info-box warn">
+            <strong data-zh="完整引导链：" data-en="Complete boot chain:">完整引导链：</strong><br>
+            <code style="color:var(--pink)">SoC BootROM</code> &rarr;
+            <code style="color:var(--orange)">idbloader.img (TPL+SPL)</code> &rarr;
+            <code style="color:var(--yellow)">u-boot.itb (U-Boot proper)</code> &rarr;
+            <code style="color:var(--green)">extlinux.conf</code> &rarr;
+            <code style="color:var(--blue)">vmlinuz + initramfs + DTB</code> &rarr;
+            <code style="color:var(--cyan)">Linux Kernel</code>
+          </div>
+        </div></div>
+      </div>
+    </div></div>
+  </div>
+</div>
+
+<!-- ========== SUMMARY ========== -->
+<div class="step" id="se">
+  <div class="step-marker phase-entry">&#9733;</div>
+  <div class="step-card">
+    <div class="step-header">
+      <div class="step-title">
+        <h3 data-zh="总结：三组织协作模型" data-en="Summary: Three-Organization Collaboration Model">总结：三组织协作模型</h3>
+        <div class="subtitle" data-zh="radxa-pkg 构建包 → radxa-repo 分发包 → radxa-build 消费包构建镜像" data-en="radxa-pkg builds packages → radxa-repo distributes → radxa-build consumes for image builds">构建 → 分发 → 消费</div>
+      </div>
+      <span class="step-arrow">&#9654;</span>
+    </div>
+    <div class="step-body"><div class="step-body-inner">
+      <div class="info-box resolve" style="font-size:.92em">
+        <table style="width:100%;border-collapse:collapse">
+          <thead><tr>
+            <th style="padding:8px 12px;text-align:left;border-bottom:2px solid var(--border)" data-zh="GitHub 组织" data-en="GitHub Org">GitHub 组织</th>
+            <th style="padding:8px 12px;text-align:left;border-bottom:2px solid var(--border)" data-zh="职责" data-en="Role">职责</th>
+            <th style="padding:8px 12px;text-align:left;border-bottom:2px solid var(--border)" data-zh="示例仓库" data-en="Example Repos">示例仓库</th>
+          </tr></thead>
+          <tbody>
+            <tr><td style="padding:8px 12px;border-bottom:1px solid var(--border)"><strong style="color:var(--blue)">radxa-pkg</strong></td>
+                <td style="padding:8px 12px;border-bottom:1px solid var(--border)" data-zh="编译内核/U-Boot/驱动等，输出 .deb" data-en="Compile kernel/U-Boot/drivers, output .deb">编译 &rarr; .deb</td>
+                <td style="padding:8px 12px;border-bottom:1px solid var(--border)"><code>linux-rockchip, u-boot-rockchip, radxa-firmware, ...</code></td></tr>
+            <tr><td style="padding:8px 12px;border-bottom:1px solid var(--border)"><strong style="color:var(--purple)">radxa-repo</strong></td>
+                <td style="padding:8px 12px;border-bottom:1px solid var(--border)" data-zh="APT 仓库 (GitHub Pages)，aptly + GPG 签名" data-en="APT repos (GitHub Pages), aptly + GPG signed">APT 仓库 (aptly)</td>
+                <td style="padding:8px 12px;border-bottom:1px solid var(--border)"><code>bookworm, trixie, noble, rk3588-bookworm, ...</code></td></tr>
+            <tr><td style="padding:8px 12px"><strong style="color:var(--green)">radxa-build</strong></td>
+                <td style="padding:8px 12px" data-zh="产品镜像构建，通过 APT 安装 .deb" data-en="Product image builds, install .deb via APT">产品镜像构建</td>
+                <td style="padding:8px 12px"><code>rock-5t, rock-5b, radxa-zero3, ...</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="info-box warn">
+        <strong data-zh="关键设计决策：" data-en="Key design decisions:">关键设计决策：</strong><br>
+        &bull; <span data-zh="内核和 U-Boot 不在 rsdk 主仓库中编译，而是分散到 radxa-pkg 组织的独立仓库中，通过 APT 生态连接" data-en="Kernel and U-Boot are not compiled in the rsdk main repo, but distributed to independent repos in radxa-pkg org, connected via the APT ecosystem">内核/U-Boot 不在 rsdk 中编译，而是通过 APT 生态连接</span><br>
+        &bull; <span data-zh="rsdk 的 infra-package 模板系统确保数百个仓库的配置一致性——所有仓库的 Makefile 和 CI 配置都从同一个 Jsonnet 模板生成" data-en="rsdk's infra-package template system ensures config consistency across hundreds of repos — all Makefiles and CI configs generated from the same Jsonnet templates">infra-package 模板系统确保数百个仓库配置一致</span><br>
+        &bull; <span data-zh="这种解耦允许内核团队独立迭代内核版本，不需要修改镜像构建系统" data-en="This decoupling allows the kernel team to iterate kernel versions independently without modifying the image build system">解耦允许内核团队独立迭代，无需修改镜像构建系统</span>
+      </div>
+    </div></div>
+  </div>
+</div>
+
+</div><!-- /timeline -->
+</div><!-- /content -->
+
+<script src="rock5t-build-trace.js"></script>
+</body>
+</html>
