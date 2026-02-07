@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RSDK Architecture Documentation</title>
+<link rel="stylesheet" href="style.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+</head>
+<body>
+
+<!-- ==================== SIDEBAR ==================== -->
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-logo">RSDK <span>docs</span></div>
+  <nav>
+    <div class="nav-group" data-zh="概览" data-en="Overview">概览</div>
+    <a href="#overview" data-zh="项目简介" data-en="Introduction">项目简介</a>
+    <a href="#design" data-zh="设计思路" data-en="Design Philosophy">设计思路</a>
+    <a href="#stats" data-zh="项目统计" data-en="Statistics">项目统计</a>
+
+    <div class="nav-group" data-zh="架构" data-en="Architecture">架构</div>
+    <a href="#arch" data-zh="分层架构" data-en="Layered Architecture">分层架构</a>
+    <a href="#directory" data-zh="目录结构" data-en="Directory Layout">目录结构</a>
+    <a href="#cli" data-zh="CLI 命令" data-en="CLI Commands">CLI 命令</a>
+
+    <div class="nav-group" data-zh="构建系统" data-en="Build System">构建系统</div>
+    <a href="#pipeline" data-zh="构建流水线" data-en="Build Pipeline">构建流水线</a>
+    <a href="#jsonnet" data-zh="Jsonnet 配置引擎" data-en="Jsonnet Engine">Jsonnet 配置引擎</a>
+    <a href="#rootfs" data-zh="RootFS 生成" data-en="RootFS Generation">RootFS 生成</a>
+    <a href="#image" data-zh="镜像生成" data-en="Image Generation">镜像生成</a>
+
+    <div class="nav-group" data-zh="配置" data-en="Configuration">配置</div>
+    <a href="#products" data-zh="产品浏览器" data-en="Product Explorer">产品浏览器</a>
+    <a href="#soc" data-zh="SoC 架构" data-en="SoC Families">SoC 架构</a>
+
+    <div class="nav-group" data-zh="基础设施" data-en="Infrastructure">基础设施</div>
+    <a href="#infra" data-zh="基础设施管理" data-en="Infra Management">基础设施管理</a>
+    <a href="#cicd" data-zh="CI/CD 流水线" data-en="CI/CD Pipeline">CI/CD 流水线</a>
+
+    <div class="nav-group" data-zh="维护" data-en="Maintenance">维护</div>
+    <a href="#dev" data-zh="开发环境" data-en="Dev Environment">开发环境</a>
+    <a href="#maintain" data-zh="维护指南" data-en="Maintenance Guide">维护指南</a>
+    <a href="#faq" data-zh="常见问题" data-en="FAQ">常见问题</a>
+  </nav>
+</aside>
+
+<!-- ==================== MAIN ==================== -->
+<div class="main">
+
+<!-- Top Bar -->
+<div class="topbar">
+  <button class="toggle-btn" onclick="toggleSidebar()" title="Toggle sidebar">&#9776;</button>
+  <div class="search-box">
+    <input type="text" id="searchInput" placeholder="Search documentation...">
+  </div>
+  <button class="theme-toggle" id="themeBtn" onclick="toggleTheme()">&#9728;&#65039; Light</button>
+  <button class="lang-toggle" id="langBtn" onclick="toggleLang()">EN</button>
+</div>
+
+<div class="content">
+
+<!-- ==================== HERO ==================== -->
+<div class="hero">
+  <h1>RSDK</h1>
+  <p data-zh="RadxaOS Software Development Kit — Radxa 单板计算机 Linux 系统镜像的构建、发布与基础设施管理一体化工具链"
+     data-en="RadxaOS Software Development Kit — A unified toolchain for building, releasing and managing Linux system images for Radxa SBCs">
+     RadxaOS Software Development Kit — Radxa 单板计算机 Linux 系统镜像的构建、发布与基础设施管理一体化工具链
+  </p>
+  <div class="badge-row">
+    <span class="badge badge-blue">Bash + Jsonnet</span>
+    <span class="badge badge-purple">Debian / Ubuntu</span>
+    <span class="badge badge-green">40 Products</span>
+    <span class="badge badge-orange">5 SoC Families</span>
+  </div>
+</div>
+
+<!-- ==================== OVERVIEW ==================== -->
+<section id="overview">
+  <h2>&#128196; <span data-zh="项目简介" data-en="Introduction">项目简介</span></h2>
+  <p data-zh="RSDK (RadxaOS Software Development Kit) 是 Radxa Computer Co., Ltd 开发的开源工具集，用于自动化构建基于 Debian/Ubuntu 的 Linux 系统镜像，适用于 Radxa 全系列单板计算机（SBC）产品。RSDK 采用 GPLv3+ 许可证，核心特点如下："
+     data-en="RSDK (RadxaOS Software Development Kit) is an open-source toolkit developed by Radxa Computer Co., Ltd for automatically building Debian/Ubuntu-based Linux system images for the full range of Radxa single-board computers (SBCs). Licensed under GPLv3+, its key features include:">
+     RSDK (RadxaOS Software Development Kit) 是 Radxa Computer Co., Ltd 开发的开源工具集，用于自动化构建基于 Debian/Ubuntu 的 Linux 系统镜像，适用于 Radxa 全系列单板计算机（SBC）产品。RSDK 采用 GPLv3+ 许可证，核心特点如下：
+  </p>
+  <div class="cards" style="margin-top:20px">
+    <div class="card">
+      <div class="card-icon">&#127981;</div>
+      <h4 data-zh="多产品统一构建" data-en="Unified Multi-Product Build">多产品统一构建</h4>
+      <p data-zh="40 款产品通过 JSON 配置驱动，一套代码适配 Amlogic / Rockchip / CIX / Allwinner / Qualcomm 五大 SoC 家族"
+         data-en="40 products driven by JSON config, one codebase for 5 SoC families: Amlogic, Rockchip, CIX, Allwinner, Qualcomm">
+         40 款产品通过 JSON 配置驱动，一套代码适配 Amlogic / Rockchip / CIX / Allwinner / Qualcomm 五大 SoC 家族
+      </p>
+    </div>
+    <div class="card">
+      <div class="card-icon">&#9881;&#65039;</div>
+      <h4 data-zh="Jsonnet 配置即代码" data-en="Jsonnet Config-as-Code">Jsonnet 配置即代码</h4>
+      <p data-zh="用 Jsonnet 模板化 rootfs 和镜像配置，支持参数化构建、版本化管理和多层组合"
+         data-en="Jsonnet templates for rootfs and image config with parameterized builds, versioning, and multi-layer composition">
+         用 Jsonnet 模板化 rootfs 和镜像配置，支持参数化构建、版本化管理和多层组合
+      </p>
+    </div>
+    <div class="card">
+      <div class="card-icon">&#128230;</div>
+      <h4 data-zh="Debian 原生打包" data-en="Debian Native Packaging">Debian 原生打包</h4>
+      <p data-zh="RSDK 本身就是一个 Debian 包，使用 bdebstrap / mmdebstrap 构建根文件系统，原生集成 APT 生态"
+         data-en="RSDK itself is a Debian package, using bdebstrap/mmdebstrap for rootfs, natively integrated with the APT ecosystem">
+         RSDK 本身就是一个 Debian 包，使用 bdebstrap / mmdebstrap 构建根文件系统，原生集成 APT 生态
+      </p>
+    </div>
+    <div class="card">
+      <div class="card-icon">&#127744;</div>
+      <h4 data-zh="完整 CI/CD 流水线" data-en="Full CI/CD Pipeline">完整 CI/CD 流水线</h4>
+      <p data-zh="GitHub Actions 自动化构建，支持 x86 和 ARM 双架构矩阵构建、自动发布到 APT 仓库和 GitHub Releases"
+         data-en="GitHub Actions automation with x86/ARM matrix builds, auto-publish to APT repos and GitHub Releases">
+         GitHub Actions 自动化构建，支持 x86 和 ARM 双架构矩阵构建、自动发布到 APT 仓库和 GitHub Releases
+      </p>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== DESIGN ==================== -->
+<section id="design">
+  <h2>&#128161; <span data-zh="设计思路" data-en="Design Philosophy">设计思路</span></h2>
+
+  <div class="collapsible open">
+    <div class="collapsible-header">
+      <span data-zh="1. 配置驱动 (Configuration-Driven)" data-en="1. Configuration-Driven">1. 配置驱动 (Configuration-Driven)</span>
+      <span class="arrow">&#9654;</span>
+    </div>
+    <div class="collapsible-body"><div class="collapsible-body-inner">
+      <p data-zh="RSDK 的核心设计理念是"配置即代码"。所有产品定义(products.json)、SoC 属性(socs.json)、发行版支持(distributions.json)均存储为结构化 JSON 文件。新增产品只需在 JSON 中追加一条记录，无需修改任何构建逻辑。Jsonnet 模板引擎读取这些配置，动态生成 bdebstrap 配置和 guestfish 镜像脚本。"
+         data-en="RSDK's core design philosophy is 'Configuration as Code'. All product definitions (products.json), SoC properties (socs.json), and distribution support (distributions.json) are stored as structured JSON files. Adding a new product only requires appending a record to the JSON, with no build logic changes. The Jsonnet template engine reads these configs and dynamically generates bdebstrap configs and guestfish image scripts.">
+         RSDK 的核心设计理念是"配置即代码"。所有产品定义(products.json)、SoC 属性(socs.json)、发行版支持(distributions.json)均存储为结构化 JSON 文件。新增产品只需在 JSON 中追加一条记录，无需修改任何构建逻辑。Jsonnet 模板引擎读取这些配置，动态生成 bdebstrap 配置和 guestfish 镜像脚本。
+      </p>
+    </div></div>
+  </div>
+
+  <div class="collapsible">
+    <div class="collapsible-header">
+      <span data-zh="2. 分层组合 (Layered Composition)" data-en="2. Layered Composition">2. 分层组合 (Layered Composition)</span>
+      <span class="arrow">&#9654;</span>
+    </div>
+    <div class="collapsible-body"><div class="collapsible-body-inner">
+      <p data-zh="Rootfs 配置通过 Jsonnet 的 '+' 操作符实现多层叠加：distro (基础发行版) + additional_repos (Radxa 软件源) + packages (桌面环境包) + cleanup (清理钩子)。每一层独立维护，可自由组合。镜像层同样支持 EFI/非EFI、GPT/MBR、u-boot/edk2 等条件分支，自动适配不同 SoC 家族的需求。"
+         data-en="Rootfs configuration uses Jsonnet's '+' operator for multi-layer composition: distro (base distribution) + additional_repos (Radxa APT sources) + packages (desktop packages) + cleanup (cleanup hooks). Each layer is independently maintained and freely composable. The image layer supports EFI/non-EFI, GPT/MBR, u-boot/edk2 conditional branches, auto-adapting to different SoC families.">
+         Rootfs 配置通过 Jsonnet 的 '+' 操作符实现多层叠加：distro (基础发行版) + additional_repos (Radxa 软件源) + packages (桌面环境包) + cleanup (清理钩子)。每一层独立维护，可自由组合。镜像层同样支持 EFI/非EFI、GPT/MBR、u-boot/edk2 等条件分支，自动适配不同 SoC 家族的需求。
+      </p>
+    </div></div>
+  </div>
+
+  <div class="collapsible">
+    <div class="collapsible-header">
+      <span data-zh="3. 子命令分发 (Subcommand Dispatch)" data-en="3. Subcommand Dispatch">3. 子命令分发 (Subcommand Dispatch)</span>
+      <span class="arrow">&#9654;</span>
+    </div>
+    <div class="collapsible-body"><div class="collapsible-body-inner">
+      <p data-zh="RSDK 采用 Git 风格的子命令架构：入口脚本 src/bin/rsdk 通过 $SUBCOMMAND 映射到 src/libexec/rsdk/rsdk-$SUBCOMMAND，每个子命令独立开发和测试。默认子命令是 'tui' (交互式界面)。这种设计保持了扩展性——增加新功能只需添加一个新的 rsdk-xxx 脚本文件。"
+         data-en="RSDK uses a Git-style subcommand architecture: the entry script src/bin/rsdk dispatches via $SUBCOMMAND to src/libexec/rsdk/rsdk-$SUBCOMMAND. Each subcommand is independently developed and tested. The default subcommand is 'tui' (interactive UI). This design maintains extensibility — adding new features only requires a new rsdk-xxx script file.">
+         RSDK 采用 Git 风格的子命令架构：入口脚本 src/bin/rsdk 通过 $SUBCOMMAND 映射到 src/libexec/rsdk/rsdk-$SUBCOMMAND，每个子命令独立开发和测试。默认子命令是 'tui' (交互式界面)。这种设计保持了扩展性——增加新功能只需添加一个新的 rsdk-xxx 脚本文件。
+      </p>
+    </div></div>
+  </div>
+
+  <div class="collapsible">
+    <div class="collapsible-header">
+      <span data-zh="4. 可重现构建 (Reproducible Build)" data-en="4. Reproducible Build">4. 可重现构建 (Reproducible Build)</span>
+      <span class="arrow">&#9654;</span>
+    </div>
+    <div class="collapsible-body"><div class="collapsible-body-inner">
+      <p data-zh="使用 Nix devenv 管理开发依赖、DevContainer 容器化开发环境、Debian snapshot 快照镜像支持，三层保障构建可重现。CI 环境与本地开发使用相同的 devcontainer.json 配置，确保一致性。bdebstrap 提供声明式的 rootfs 描述，避免手动脚本的不确定性。"
+         data-en="Three layers ensure reproducibility: Nix devenv for development dependencies, DevContainer for containerized environments, and Debian snapshot mirror support. CI and local dev share the same devcontainer.json config for consistency. bdebstrap provides declarative rootfs descriptions, avoiding manual script uncertainty.">
+         使用 Nix devenv 管理开发依赖、DevContainer 容器化开发环境、Debian snapshot 快照镜像支持，三层保障构建可重现。CI 环境与本地开发使用相同的 devcontainer.json 配置，确保一致性。bdebstrap 提供声明式的 rootfs 描述，避免手动脚本的不确定性。
+      </p>
+    </div></div>
+  </div>
+
+  <div class="collapsible">
+    <div class="collapsible-header">
+      <span data-zh="5. 基础设施即代码 (Infra as Code)" data-en="5. Infrastructure as Code">5. 基础设施即代码 (Infra as Code)</span>
+      <span class="arrow">&#9654;</span>
+    </div>
+    <div class="collapsible-body"><div class="collapsible-body-inner">
+      <p data-zh="RSDK 不仅构建镜像，还管理整个发布基础设施。Jsonnet 模板可以生成：包仓库 (infra-package)、APT 仓库 (infra-repo)、产品构建仓库 (infra-product) 的完整配置，包括 Makefile、GitHub Actions、debian/ 目录等。rsdk infra-* 系列命令统一管理 radxa-pkg / radxa-repo / radxa-build 三个 GitHub 组织中的数百个仓库。"
+         data-en="RSDK doesn't just build images — it manages the entire release infrastructure. Jsonnet templates generate complete configs for package repos (infra-package), APT repos (infra-repo), and product build repos (infra-product), including Makefiles, GitHub Actions, and debian/ directories. The rsdk infra-* commands manage hundreds of repos across three GitHub organizations: radxa-pkg, radxa-repo, and radxa-build.">
+         RSDK 不仅构建镜像，还管理整个发布基础设施。Jsonnet 模板可以生成：包仓库 (infra-package)、APT 仓库 (infra-repo)、产品构建仓库 (infra-product) 的完整配置，包括 Makefile、GitHub Actions、debian/ 目录等。rsdk infra-* 系列命令统一管理 radxa-pkg / radxa-repo / radxa-build 三个 GitHub 组织中的数百个仓库。
+      </p>
+    </div></div>
+  </div>
+</section>
+
+<!-- ==================== STATS ==================== -->
+<section id="stats">
+  <h2>&#128202; <span data-zh="项目统计" data-en="Statistics">项目统计</span></h2>
+  <div class="stats">
+    <div class="stat"><div class="num">40</div><div class="label" data-zh="支持的产品" data-en="Supported Products">支持的产品</div></div>
+    <div class="stat"><div class="num">5</div><div class="label" data-zh="SoC 家族" data-en="SoC Families">SoC 家族</div></div>
+    <div class="stat"><div class="num">18+</div><div class="label" data-zh="SoC 型号" data-en="SoC Models">SoC 型号</div></div>
+    <div class="stat"><div class="num">5</div><div class="label" data-zh="发行版套件" data-en="Distribution Suites">发行版套件</div></div>
+    <div class="stat"><div class="num">7</div><div class="label" data-zh="桌面版本" data-en="Desktop Editions">桌面版本</div></div>
+    <div class="stat"><div class="num">16</div><div class="label" data-zh="CLI 子命令" data-en="CLI Subcommands">CLI 子命令</div></div>
+  </div>
+</section>
+
+<!-- ==================== ARCHITECTURE ==================== -->
+<section id="arch">
+  <h2>&#127959;&#65039; <span data-zh="分层架构" data-en="Layered Architecture">分层架构</span></h2>
+  <p data-zh="RSDK 采用五层架构，从用户界面到底层 CI/CD 基础设施，各层职责清晰分离：" data-en="RSDK uses a five-layer architecture with clear separation of concerns from UI to CI/CD infrastructure:">RSDK 采用五层架构，从用户界面到底层 CI/CD 基础设施，各层职责清晰分离：</p>
+
+  <div class="arch-diagram" style="margin-top:20px">
+    <!-- CLI Layer -->
+    <div class="arch-layer layer-cli">
+      <div class="arch-label">CLI Layer</div>
+      <div class="arch-boxes">
+        <div class="arch-box">rsdk (entry)<span class="tooltip">src/bin/rsdk - 入口脚本，子命令分发</span></div>
+        <div class="arch-box">rsdk-tui<span class="tooltip">交互式 TUI 界面 (librtui)</span></div>
+        <div class="arch-box">rsdk-build<span class="tooltip">核心构建命令</span></div>
+        <div class="arch-box">rsdk-chroot<span class="tooltip">挂载镜像并 chroot</span></div>
+        <div class="arch-box">rsdk-write-image<span class="tooltip">烧录镜像到设备</span></div>
+        <div class="arch-box">rsdk-config<span class="tooltip">读写配置项</span></div>
+        <div class="arch-box">rsdk-setup<span class="tooltip">环境安装与配置</span></div>
+      </div>
+    </div>
+    <div class="arch-arrow">&#8595; &#8595; &#8595;</div>
+
+    <!-- Library Layer -->
+    <div class="arch-layer layer-lib">
+      <div class="arch-label">Library Layer</div>
+      <div class="arch-boxes">
+        <div class="arch-box">utils.sh<span class="tooltip">错误处理、sudo 封装、全局常量</span></div>
+        <div class="arch-box">stdlib.sh<span class="tooltip">数组操作、并行控制</span></div>
+        <div class="arch-box">librtui<span class="tooltip">外部依赖：Radxa TUI 库</span></div>
+      </div>
+    </div>
+    <div class="arch-arrow">&#8595; &#8595; &#8595;</div>
+
+    <!-- Config/Template Layer -->
+    <div class="arch-layer layer-config">
+      <div class="arch-label">Config Engine</div>
+      <div class="arch-boxes">
+        <div class="arch-box">rootfs.jsonnet<span class="tooltip">RootFS 模板：distro + repos + packages + cleanup</span></div>
+        <div class="arch-box">image.jsonnet<span class="tooltip">镜像模板：guestfish 脚本生成</span></div>
+        <div class="arch-box">products.json<span class="tooltip">40 款产品定义</span></div>
+        <div class="arch-box">socs.json<span class="tooltip">SoC 家族与属性</span></div>
+        <div class="arch-box">distributions.json<span class="tooltip">Debian/Ubuntu 发行版</span></div>
+      </div>
+    </div>
+    <div class="arch-arrow">&#8595; &#8595; &#8595;</div>
+
+    <!-- Infra Layer -->
+    <div class="arch-layer layer-infra">
+      <div class="arch-label">Infra Templates</div>
+      <div class="arch-boxes">
+        <div class="arch-box">infra-package<span class="tooltip">Linux/U-Boot 包仓库模板 (radxa-pkg)</span></div>
+        <div class="arch-box">infra-repo<span class="tooltip">APT 仓库模板 (radxa-repo)</span></div>
+        <div class="arch-box">infra-product<span class="tooltip">产品构建仓库模板 (radxa-build)</span></div>
+      </div>
+    </div>
+    <div class="arch-arrow">&#8595; &#8595; &#8595;</div>
+
+    <!-- CI/CD Layer -->
+    <div class="arch-layer layer-ci">
+      <div class="arch-label">CI/CD Layer</div>
+      <div class="arch-boxes">
+        <div class="arch-box">build.yaml<span class="tooltip">PR/Push 构建 (x86 + ARM 矩阵)</span></div>
+        <div class="arch-box">release.yaml<span class="tooltip">版本发布 + APT 仓库更新</span></div>
+        <div class="arch-box">docs.yaml<span class="tooltip">mdBook 文档部署到 GitHub Pages</span></div>
+        <div class="arch-box">new_version.yaml<span class="tooltip">手动触发新版本发布</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== DIRECTORY ==================== -->
+<section id="directory">
+  <h2>&#128193; <span data-zh="目录结构" data-en="Directory Layout">目录结构</span></h2>
+  <div class="dir-tree">
+<span class="dir">rsdk/</span>
+├── <span class="dir">src/</span>
+│   ├── <span class="dir">bin/</span>
+│   │   └── <span class="file">rsdk</span>                       <span class="comment"># CLI 入口，子命令分发</span>
+│   ├── <span class="dir">lib/rsdk/</span>
+│   │   ├── <span class="file">utils.sh</span>                   <span class="comment"># 错误处理、sudo、全局常量</span>
+│   │   └── <span class="file">stdlib.sh</span>                  <span class="comment"># 数组操作、并行工具</span>
+│   ├── <span class="dir">libexec/rsdk/</span>
+│   │   ├── <span class="file">rsdk-build</span>                 <span class="comment"># 核心构建命令</span>
+│   │   ├── <span class="file">rsdk-tui</span>                   <span class="comment"># 交互式 TUI 界面</span>
+│   │   ├── <span class="file">rsdk-config</span>                <span class="comment"># 配置读写</span>
+│   │   ├── <span class="file">rsdk-chroot</span>                <span class="comment"># Chroot 进镜像</span>
+│   │   ├── <span class="file">rsdk-install</span>               <span class="comment"># 向镜像安装 deb/dtb/dtbo</span>
+│   │   ├── <span class="file">rsdk-write-image</span>           <span class="comment"># 烧录镜像到块设备</span>
+│   │   ├── <span class="file">rsdk-setup</span>                 <span class="comment"># 环境安装</span>
+│   │   ├── <span class="file">rsdk-shell</span>                 <span class="comment"># DevContainer shell</span>
+│   │   ├── <span class="file">rsdk-infra-product-build</span>   <span class="comment"># 触发产品构建</span>
+│   │   ├── <span class="file">rsdk-infra-repo-sync</span>      <span class="comment"># APT 仓库同步 (aptly)</span>
+│   │   └── <span class="file">rsdk-infra-*</span>               <span class="comment"># 其他基础设施命令</span>
+│   └── <span class="dir">share/rsdk/</span>
+│       ├── <span class="dir">configs/</span>
+│       │   ├── <span class="file">products.json</span>          <span class="comment"># 产品定义 (40 款)</span>
+│       │   ├── <span class="file">socs.json</span>              <span class="comment"># SoC 家族与属性</span>
+│       │   ├── <span class="file">distributions.json</span>     <span class="comment"># 发行版定义</span>
+│       │   ├── <span class="file">rsdk.json</span>              <span class="comment"># 全局构建配置</span>
+│       │   └── <span class="file">*.libjsonnet</span>           <span class="comment"># Jsonnet 辅助函数</span>
+│       ├── <span class="dir">build/</span>
+│       │   ├── <span class="file">rootfs.jsonnet</span>         <span class="comment"># RootFS 组合模板</span>
+│       │   ├── <span class="file">image.jsonnet</span>          <span class="comment"># 磁盘镜像模板</span>
+│       │   └── <span class="dir">mod/</span>
+│       │       ├── <span class="file">distro.libjsonnet</span>  <span class="comment"># Debian/Ubuntu 基础层</span>
+│       │       ├── <span class="file">packages.libjsonnet</span> <span class="comment"># 桌面环境包路由</span>
+│       │       ├── <span class="file">additional_repos.libjsonnet</span> <span class="comment"># Radxa APT 源</span>
+│       │       ├── <span class="file">cleanup.libjsonnet</span> <span class="comment"># 清理钩子</span>
+│       │       └── <span class="dir">packages/</span>           <span class="comment"># kde/cli/xfce/gnome/... 包列表</span>
+│       ├── <span class="dir">infra-package/</span>             <span class="comment"># 包仓库模板 (Jsonnet)</span>
+│       ├── <span class="dir">infra-repo/</span>                <span class="comment"># APT 仓库模板</span>
+│       └── <span class="dir">infra-product/</span>             <span class="comment"># 产品构建仓库模板</span>
+├── <span class="dir">debian/</span>                             <span class="comment"># Debian 打包文件</span>
+├── <span class="dir">.github/</span>
+│   ├── <span class="dir">workflows/</span>                     <span class="comment"># CI/CD 流水线</span>
+│   └── <span class="dir">actions/</span>                       <span class="comment"># 自定义 Actions</span>
+├── <span class="dir">.devcontainer/</span>                     <span class="comment"># VS Code DevContainer 配置</span>
+├── <span class="file">devenv.nix</span>                         <span class="comment"># Nix 开发环境</span>
+├── <span class="file">Makefile</span>                           <span class="comment"># 文档构建、Debian 打包</span>
+└── <span class="file">book.toml</span>                          <span class="comment"># mdBook 文档配置</span>
+  </div>
+</section>
+
+<!-- ==================== CLI COMMANDS ==================== -->
+<section id="cli">
+  <h2>&#128187; <span data-zh="CLI 命令" data-en="CLI Commands">CLI 命令</span></h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th data-zh="命令" data-en="Command">命令</th>
+          <th data-zh="说明" data-en="Description">说明</th>
+          <th data-zh="关键参数" data-en="Key Options">关键参数</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><code>rsdk build</code></td><td data-zh="构建系统镜像（核心命令）" data-en="Build system image (core command)">构建系统镜像（核心命令）</td><td><code>-k kernel -f firmware -d --test-repo -m mirror -s sector-size</code></td></tr>
+        <tr><td><code>rsdk tui</code></td><td data-zh="交互式 TUI（默认命令）" data-en="Interactive TUI (default command)">交互式 TUI（默认命令）</td><td>-</td></tr>
+        <tr><td><code>rsdk config</code></td><td data-zh="读写 RSDK 配置" data-en="Read/write RSDK config">读写 RSDK 配置</td><td><code>-u (unset)</code></td></tr>
+        <tr><td><code>rsdk chroot</code></td><td data-zh="挂载镜像/设备并 chroot" data-en="Mount and chroot into image">挂载镜像/设备并 chroot</td><td><code>&lt;image|device&gt;</code></td></tr>
+        <tr><td><code>rsdk install</code></td><td data-zh="向镜像安装 deb/dtb/dtbo" data-en="Install deb/dtb/dtbo into image">向镜像安装 deb/dtb/dtbo</td><td><code>&lt;image&gt; &lt;file&gt;</code></td></tr>
+        <tr><td><code>rsdk write-image</code></td><td data-zh="烧录镜像到块设备" data-en="Flash image to block device">烧录镜像到块设备</td><td><code>&lt;img&gt; &lt;/dev/sdX&gt;</code></td></tr>
+        <tr><td><code>rsdk setup</code></td><td data-zh="安装构建依赖" data-en="Install build dependencies">安装构建依赖</td><td>-</td></tr>
+        <tr><td><code>rsdk shell</code></td><td data-zh="进入 DevContainer 开发环境" data-en="Enter DevContainer shell">进入 DevContainer 开发环境</td><td>-</td></tr>
+        <tr><td><code>rsdk infra-product-build</code></td><td data-zh="触发产品仓库构建" data-en="Trigger product repo build">触发产品仓库构建</td><td><code>-p (production) -t (test)</code></td></tr>
+        <tr><td><code>rsdk infra-repo-build</code></td><td data-zh="触发 APT 仓库更新" data-en="Trigger APT repo update">触发 APT 仓库更新</td><td><code>-p -t --prefix --suffix</code></td></tr>
+        <tr><td><code>rsdk infra-repo-sync</code></td><td data-zh="同步 APT 仓库 (aptly)" data-en="Sync APT repository (aptly)">同步 APT 仓库 (aptly)</td><td><code>--deb-dir --origin --label</code></td></tr>
+        <tr><td><code>rsdk infra-package-update</code></td><td data-zh="更新包仓库" data-en="Update package repos">更新包仓库</td><td>-</td></tr>
+        <tr><td><code>rsdk infra-product-update</code></td><td data-zh="更新产品构建仓库" data-en="Update product build repos">更新产品构建仓库</td><td>-</td></tr>
+        <tr><td><code>rsdk infra-repo-update</code></td><td data-zh="更新 APT 仓库配置" data-en="Update APT repo configs">更新 APT 仓库配置</td><td>-</td></tr>
+        <tr><td><code>rsdk devcon</code></td><td data-zh="DevContainer 管理" data-en="DevContainer management">DevContainer 管理</td><td>-</td></tr>
+        <tr><td><code>rsdk help</code></td><td data-zh="帮助信息" data-en="Help information">帮助信息</td><td>-</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ==================== BUILD PIPELINE ==================== -->
+<section id="pipeline">
+  <h2>&#128640; <span data-zh="构建流水线" data-en="Build Pipeline">构建流水线</span></h2>
+  <p data-zh="rsdk build 命令执行以下步骤，将产品定义转化为可烧录的系统镜像：" data-en="The rsdk build command executes these steps to transform product definitions into flashable system images:">rsdk build 命令执行以下步骤，将产品定义转化为可烧录的系统镜像：</p>
+
+  <div class="pipeline" style="margin:24px 0">
+    <div class="pipeline-step">
+      <div class="step-icon">&#128269;</div>
+      <h4 data-zh="参数解析" data-en="Parse Args">参数解析</h4>
+      <p data-zh="验证 product, suite, edition" data-en="Validate product, suite, edition">验证 product, suite, edition</p>
+    </div>
+    <div class="pipeline-arrow">&#10132;</div>
+    <div class="pipeline-step">
+      <div class="step-icon">&#128273;</div>
+      <h4 data-zh="准备 Keyrings" data-en="Prepare Keyrings">准备 Keyrings</h4>
+      <p data-zh="收集 Debian/Ubuntu/Radxa GPG 密钥" data-en="Collect Debian/Ubuntu/Radxa GPG keys">收集 Debian/Ubuntu/Radxa GPG 密钥</p>
+    </div>
+    <div class="pipeline-arrow">&#10132;</div>
+    <div class="pipeline-step">
+      <div class="step-icon">&#9881;&#65039;</div>
+      <h4>Jsonnet</h4>
+      <p data-zh="生成 rootfs.json 配置" data-en="Generate rootfs.json config">生成 rootfs.json 配置</p>
+    </div>
+    <div class="pipeline-arrow">&#10132;</div>
+    <div class="pipeline-step">
+      <div class="step-icon">&#128230;</div>
+      <h4>bdebstrap</h4>
+      <p data-zh="构建根文件系统 (debootstrap)" data-en="Build root filesystem (debootstrap)">构建根文件系统 (debootstrap)</p>
+    </div>
+    <div class="pipeline-arrow">&#10132;</div>
+    <div class="pipeline-step">
+      <div class="step-icon">&#128190;</div>
+      <h4>guestfish</h4>
+      <p data-zh="创建分区、部署 rootfs、安装 bootloader" data-en="Create partitions, deploy rootfs, install bootloader">创建分区、部署 rootfs、安装 bootloader</p>
+    </div>
+    <div class="pipeline-arrow">&#10132;</div>
+    <div class="pipeline-step">
+      <div class="step-icon">&#9989;</div>
+      <h4>output.img</h4>
+      <p data-zh="可烧录的系统镜像" data-en="Flashable system image">可烧录的系统镜像</p>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== JSONNET ==================== -->
+<section id="jsonnet">
+  <h2>&#9881;&#65039; <span data-zh="Jsonnet 配置引擎" data-en="Jsonnet Configuration Engine">Jsonnet 配置引擎</span></h2>
+  <p data-zh="RSDK 使用 Jsonnet 作为配置模板引擎。Rootfs 配置通过四层 Jsonnet 模块组合生成：" data-en="RSDK uses Jsonnet as its configuration template engine. Rootfs configuration is composed from four Jsonnet module layers:">RSDK 使用 Jsonnet 作为配置模板引擎。Rootfs 配置通过四层 Jsonnet 模块组合生成：</p>
+
+  <div class="code-block" style="margin-top:16px">
+    <div class="code-header"><span>rootfs.jsonnet - Composition Pattern</span><button class="copy-btn" onclick="copyCode(this)">Copy</button></div>
+<pre><code><span class="cm">// rootfs.jsonnet — 四层叠加组合模式</span>
+<span class="kw">local</span> distro = <span class="fn">import</span> <span class="str">"mod/distro.libjsonnet"</span>;
+<span class="kw">local</span> additional_repos = <span class="fn">import</span> <span class="str">"mod/additional_repos.libjsonnet"</span>;
+<span class="kw">local</span> packages = <span class="fn">import</span> <span class="str">"mod/packages.libjsonnet"</span>;
+<span class="kw">local</span> cleanup = <span class="fn">import</span> <span class="str">"mod/cleanup.libjsonnet"</span>;
+
+<span class="kw">function</span>(product, suite, edition, ...)
+  <span class="fn">distro</span>(suite, mirror, arch)       <span class="cm">// Layer 1: 基础发行版</span>
+  + <span class="fn">additional_repos</span>(suite, ...)    <span class="cm">// Layer 2: Radxa APT 源</span>
+  + <span class="fn">packages</span>(suite, edition, ...)    <span class="cm">// Layer 3: 桌面环境包</span>
+  + <span class="fn">cleanup</span>()                       <span class="cm">// Layer 4: 清理钩子</span>
+  + {
+    <span class="var">mmdebstrap</span>+: {
+      keyrings: [...],
+      hostname: product,
+      <span class="str">"customize-hooks"</span>+: [...]   <span class="cm">// 系统定制钩子</span>
+    }
+  }</code></pre>
+  </div>
+
+  <h3 data-zh="各层职责" data-en="Layer Responsibilities">各层职责</h3>
+  <div class="cards">
+    <div class="card">
+      <h4 style="color:var(--accent)">Layer 1: distro</h4>
+      <p data-zh="根据 suite 判断 Debian/Ubuntu，配置 APT 源 (主源、updates、backports、security)，设置 components (main, contrib, non-free 等)" data-en="Detects Debian/Ubuntu from suite, configures APT sources (main, updates, backports, security), sets components (main, contrib, non-free, etc.)">根据 suite 判断 Debian/Ubuntu，配置 APT 源，设置 components</p>
+    </div>
+    <div class="card">
+      <h4 style="color:var(--accent2)">Layer 2: additional_repos</h4>
+      <p data-zh="添加 Radxa 官方 APT 源 (70-radxa, 80-radxa-soc)，配置 local-apt-repository 用于本地 .deb，下载 pkgs.json 快照" data-en="Adds Radxa official APT sources (70-radxa, 80-radxa-soc), configures local-apt-repository for local .debs, downloads pkgs.json snapshots">添加 Radxa APT 源，配置 local-apt-repository，下载 pkgs.json 快照</p>
+    </div>
+    <div class="card">
+      <h4 style="color:var(--accent3)">Layer 3: packages</h4>
+      <p data-zh="根据 edition 路由到对应包列表：cli / kde / xfce / gnome / sway / i3 / core。每个 edition 独立管理包依赖" data-en="Routes to the corresponding package list by edition: cli/kde/xfce/gnome/sway/i3/core. Each edition manages packages independently.">根据 edition 路由到对应包列表：cli / kde / xfce / gnome / sway / i3 / core</p>
+    </div>
+    <div class="card">
+      <h4 style="color:var(--accent4)">Layer 4: cleanup</h4>
+      <p data-zh="清理构建残留：删除 resolv.conf、APT 缓存、machine-id、journal 日志，确保镜像干净" data-en="Cleans build artifacts: removes resolv.conf, APT cache, machine-id, journal logs for a clean image">清理 resolv.conf、APT 缓存、machine-id、journal 日志</p>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== ROOTFS ==================== -->
+<section id="rootfs">
+  <h2>&#128230; <span data-zh="RootFS 生成" data-en="RootFS Generation">RootFS 生成</span></h2>
+  <div class="flowchart">
+    <div class="flow-node"><h4 data-zh="Jsonnet 渲染" data-en="Jsonnet Render">Jsonnet 渲染</h4><p>rootfs.jsonnet → rootfs.json</p></div>
+    <div class="flow-arrow-down">&#8595;</div>
+    <div class="flow-node"><h4 data-zh="准备 Keyrings" data-en="Prepare Keyrings">准备 Keyrings</h4><p data-zh="Debian + Ubuntu + Radxa GPG keys → temp/keyrings/" data-en="Debian + Ubuntu + Radxa GPG keys → temp/keyrings/">Debian + Ubuntu + Radxa GPG keys</p></div>
+    <div class="flow-arrow-down">&#8595;</div>
+    <div class="flow-node"><h4>bdebstrap</h4><p data-zh="mmdebstrap 封装，按 rootfs.json 声明式构建" data-en="mmdebstrap wrapper, declarative build per rootfs.json">mmdebstrap 封装，声明式构建</p></div>
+    <div class="flow-arrow-down">&#8595;</div>
+    <div class="flow-node"><h4 data-zh="Hooks 执行序列" data-en="Hooks Execution">Hooks 执行序列</h4>
+      <p data-zh="setup-hooks → essential-hooks → customize-hooks → cleanup-hooks" data-en="setup-hooks → essential-hooks → customize-hooks → cleanup-hooks">setup → essential → customize → cleanup</p>
+    </div>
+    <div class="flow-arrow-down">&#8595;</div>
+    <div class="flow-node" style="border-color:var(--accent3)"><h4 data-zh="输出 rootfs.tar" data-en="Output rootfs.tar">输出 rootfs.tar</h4><p data-zh="或 debug 模式下输出目录" data-en="Or directory in debug mode">out/{product}_{suite}_{edition}/rootfs.tar</p></div>
+  </div>
+</section>
+
+<!-- ==================== IMAGE ==================== -->
+<section id="image">
+  <h2>&#128190; <span data-zh="镜像生成" data-en="Image Generation">镜像生成</span></h2>
+  <p data-zh="image.jsonnet 根据 SoC 属性动态生成 guestfish 脚本，支持多种分区方案：" data-en="image.jsonnet dynamically generates guestfish scripts based on SoC properties, supporting multiple partition schemes:">image.jsonnet 根据 SoC 属性动态生成 guestfish 脚本：</p>
+
+  <div class="tabs" data-group="image">
+    <div class="tab active" data-tab="efi" data-zh="EFI + GPT (主流)" data-en="EFI + GPT (Standard)">EFI + GPT (主流)</div>
+    <div class="tab" data-tab="legacy" data-zh="非 EFI (Legacy)" data-en="Non-EFI (Legacy)">非 EFI (Legacy)</div>
+    <div class="tab" data-tab="edk2" data-zh="EDK2 (CIX/Qualcomm)" data-en="EDK2 (CIX/Qualcomm)">EDK2 (CIX/Qualcomm)</div>
+  </div>
+
+  <div class="tab-content active" data-group="image" data-tab="efi">
+    <div class="code-block">
+      <div class="code-header"><span>GPT + EFI Partition Layout (Rockchip)</span></div>
+<pre><code>┌─────────────┬───────────────┬──────────────┬──────────────────┐
+│ Partition 1 │ Partition 2   │ Partition 3  │                  │
+│ <span class="var">config</span>      │ <span class="var">efi</span>           │ <span class="var">rootfs</span>       │ <span class="cm">(GPT backup)</span>    │
+│ FAT32       │ FAT32 (ESP)   │ EXT4         │                  │
+│ 32768-65535 │ 65536-681535  │ 681536-end   │ 34 sectors       │
+│ 16MB        │ 300MB         │ ~9.7GB       │                  │
+└─────────────┴───────────────┴──────────────┴──────────────────┘
+ <span class="cm">↑ 前 32768 扇区预留给 u-boot bootloader</span></code></pre>
+    </div>
+  </div>
+
+  <div class="tab-content" data-group="image" data-tab="legacy">
+    <div class="code-block">
+      <div class="code-header"><span>MBR + Non-EFI Layout (Amlogic)</span></div>
+<pre><code>┌─────────────┬──────────────────────────────┐
+│ Partition 1 │ Partition 2                  │
+│ <span class="var">config</span>      │ <span class="var">rootfs</span>                       │
+│ FAT32       │ EXT4                         │
+│ 32768-65535 │ 65536-end                    │
+│ 16MB        │ ~9.98GB                      │
+└─────────────┴──────────────────────────────┘
+ <span class="cm">↑ MBR 分区表, 无 EFI 分区</span></code></pre>
+    </div>
+  </div>
+
+  <div class="tab-content" data-group="image" data-tab="edk2">
+    <div class="code-block">
+      <div class="code-header"><span>GPT + EDK2 Layout (CIX/Qualcomm)</span></div>
+<pre><code>┌─────────────┬───────────────┬──────────────┐
+│ Partition 1 │ Partition 2   │ Partition 3  │
+│ <span class="var">config</span>      │ <span class="var">efi</span> (1GB)     │ <span class="var">rootfs</span>       │
+│ FAT32       │ FAT32 (ESP)   │ EXT4         │
+│ 32768-65535 │ 65536-2162687 │ 2162688-end  │
+└─────────────┴───────────────┴──────────────┘
+ <span class="cm">↑ EDK2 固件需要更大的 EFI 分区 (1024MB)</span>
+ <span class="cm">↑ 支持 systemd-boot 引导</span>
+ <span class="cm">↑ 支持 4096 字节扇区</span></code></pre>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== PRODUCT EXPLORER ==================== -->
+<section id="products">
+  <h2>&#128187; <span data-zh="产品浏览器" data-en="Product Explorer">产品浏览器</span></h2>
+  <div class="filter-bar">
+    <button class="filter-btn active" data-filter="all" data-zh="全部" data-en="All">全部</button>
+    <button class="filter-btn" data-filter="rockchip">Rockchip</button>
+    <button class="filter-btn" data-filter="amlogic">Amlogic</button>
+    <button class="filter-btn" data-filter="cix">CIX</button>
+    <button class="filter-btn" data-filter="allwinner">Allwinner</button>
+    <button class="filter-btn" data-filter="qualcomm">Qualcomm</button>
+  </div>
+  <div class="product-count" id="productCount">40 个产品</div>
+  <div class="product-grid" id="productGrid"></div>
+</section>
+
+<!-- ==================== SOC FAMILIES ==================== -->
+<section id="soc">
+  <h2>&#129518; <span data-zh="SoC 架构" data-en="SoC Families">SoC 架构</span></h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th data-zh="SoC 家族" data-en="SoC Family">SoC 家族</th>
+          <th data-zh="分区表" data-en="Partition Table">分区表</th>
+          <th data-zh="固件类型" data-en="Firmware Type">固件类型</th>
+          <th data-zh="SoC 列表" data-en="SoC List">SoC 列表</th>
+          <th data-zh="额外 PPA" data-en="Extra PPA">额外 PPA</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Rockchip</strong></td>
+          <td><span class="badge badge-blue">GPT</span></td>
+          <td><span class="badge badge-green">U-Boot</span></td>
+          <td>rk3308, rk3328, rk3399, rk3528a, rk3566, rk3568, rk3576, rk3582, rk3588, rk3588s2</td>
+          <td>-</td>
+        </tr>
+        <tr>
+          <td><strong>Amlogic</strong></td>
+          <td><span class="badge badge-orange">MBR</span></td>
+          <td><span class="badge badge-green">U-Boot</span></td>
+          <td>a311d, s905y2</td>
+          <td>-</td>
+        </tr>
+        <tr>
+          <td><strong>CIX</strong></td>
+          <td><span class="badge badge-blue">GPT</span></td>
+          <td><span class="badge badge-purple">EDK2</span></td>
+          <td>cd8180</td>
+          <td>-</td>
+        </tr>
+        <tr>
+          <td><strong>Allwinner</strong></td>
+          <td><span class="badge badge-blue">GPT</span></td>
+          <td><span class="badge badge-green">U-Boot</span></td>
+          <td>a527, a733</td>
+          <td>-</td>
+        </tr>
+        <tr>
+          <td><strong>Qualcomm</strong></td>
+          <td><span class="badge badge-blue">GPT</span></td>
+          <td><span class="badge badge-purple">EDK2</span></td>
+          <td>qcs6490, qcs9075</td>
+          <td>ubuntu-qcom-iot/qcom-ppa</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ==================== INFRA ==================== -->
+<section id="infra">
+  <h2>&#127959;&#65039; <span data-zh="基础设施管理" data-en="Infrastructure Management">基础设施管理</span></h2>
+  <p data-zh="RSDK 管理三个 GitHub 组织中的大量仓库，通过 Jsonnet 模板统一生成配置：" data-en="RSDK manages repositories across three GitHub organizations, generating configs from Jsonnet templates:">RSDK 管理三个 GitHub 组织的大量仓库，通过 Jsonnet 模板统一生成配置：</p>
+
+  <div class="cards" style="margin-top:16px">
+    <div class="card">
+      <div class="card-icon">&#128230;</div>
+      <h4>radxa-pkg</h4>
+      <p data-zh="包仓库组织。每个 SoC 的 Linux 内核、U-Boot 固件独立仓库。infra-package/template.jsonnet 生成 Makefile、debian/ 目录、GitHub Actions workflow。" data-en="Package repo org. Separate repos for each SoC's Linux kernel and U-Boot firmware. infra-package/template.jsonnet generates Makefiles, debian/ dirs, and GitHub Actions workflows.">包仓库。每个 SoC 的 Linux 内核、U-Boot 独立仓库。infra-package/template.jsonnet 生成完整配置。</p>
+    </div>
+    <div class="card">
+      <div class="card-icon">&#128218;</div>
+      <h4>radxa-repo</h4>
+      <p data-zh="APT 仓库组织。托管在 GitHub Pages 上的 APT 仓库，每个 suite 一个仓库。使用 aptly 管理包索引，GPG 签名发布。" data-en="APT repo org. GitHub Pages-hosted APT repos, one per suite. Uses aptly for package indexing with GPG-signed releases.">APT 仓库。GitHub Pages 托管，aptly 管理包索引，GPG 签名发布。</p>
+    </div>
+    <div class="card">
+      <div class="card-icon">&#127981;</div>
+      <h4>radxa-build</h4>
+      <p data-zh="产品构建组织。每个产品一个仓库，包含 CI 触发的构建和测试 workflow。构建结果发布为 GitHub Releases 附件。" data-en="Product build org. One repo per product with CI-triggered build and test workflows. Build artifacts published as GitHub Release assets.">产品构建。每个产品一个仓库，CI 触发构建，发布为 GitHub Releases 附件。</p>
+    </div>
+  </div>
+
+  <h3 data-zh="基础设施命令流" data-en="Infrastructure Command Flow">基础设施命令流</h3>
+  <div class="code-block">
+    <div class="code-header"><span data-zh="典型发布流程" data-en="Typical Release Flow">典型发布流程</span></div>
+<pre><code><span class="cm"># 1. 更新所有产品构建仓库的配置 (Jsonnet → 生成文件)</span>
+$ rsdk infra-product-update
+
+<span class="cm"># 2. 触发所有产品的测试构建</span>
+$ rsdk infra-product-build --test
+
+<span class="cm"># 3. 测试通过后，触发正式构建</span>
+$ rsdk infra-product-build --production
+
+<span class="cm"># 4. 同步 .deb 包到 APT 仓库</span>
+$ rsdk infra-repo-sync --deb-dir /path/to/debs bookworm
+
+<span class="cm"># 5. 触发 APT 仓库更新 (GitHub Pages 部署)</span>
+$ rsdk infra-repo-build --production</code></pre>
+  </div>
+</section>
+
+<!-- ==================== CI/CD ==================== -->
+<section id="cicd">
+  <h2>&#9889; <span data-zh="CI/CD 流水线" data-en="CI/CD Pipeline">CI/CD 流水线</span></h2>
+
+  <div class="collapsible open">
+    <div class="collapsible-header">
+      <span>build.yaml — <span data-zh="PR / Push 构建" data-en="PR / Push Build">PR / Push 构建</span></span>
+      <span class="arrow">&#9654;</span>
+    </div>
+    <div class="collapsible-body"><div class="collapsible-body-inner">
+      <p data-zh="触发条件：merge_group / pull_request / push / 每周定时 / 手动触发" data-en="Triggers: merge_group / pull_request / push / weekly schedule / manual dispatch">触发条件：merge_group / pull_request / push / 每周定时 / 手动触发</p>
+      <p data-zh="通过 query action 查询 products.json 获取构建矩阵，在 ubuntu-latest (x86) 和 ubuntu-24.04-arm (ARM) 上并行构建，最多 10 个并发任务。仅 x86 构建上传 artifacts。" data-en="Queries products.json via query action for build matrix, parallel builds on ubuntu-latest (x86) and ubuntu-24.04-arm, max 10 concurrent jobs. Only x86 uploads artifacts.">查询 products.json 获取矩阵，x86 + ARM 并行构建，最多 10 并发。</p>
+    </div></div>
+  </div>
+
+  <div class="collapsible">
+    <div class="collapsible-header">
+      <span>release.yaml — <span data-zh="版本发布" data-en="Release">版本发布</span></span>
+      <span class="arrow">&#9654;</span>
+    </div>
+    <div class="collapsible-body"><div class="collapsible-body-inner">
+      <p data-zh="多阶段流程：1) DevContainer 内构建 Debian 包 (dch + deb) → 2) 创建 GitHub Release + Changelog → 3) 上传 .deb 到 Release → 4) 触发 test APT 仓库更新 → 5) 触发 production APT 仓库更新" data-en="Multi-stage: 1) Build Debian package in DevContainer → 2) Create GitHub Release + Changelog → 3) Upload .deb → 4) Trigger test APT repo update → 5) Trigger production APT repo update">多阶段：构建 deb → GitHub Release → 更新 test APT 仓库 → 更新 production APT 仓库</p>
+    </div></div>
+  </div>
+
+  <div class="collapsible">
+    <div class="collapsible-header">
+      <span>docs.yaml — <span data-zh="文档部署" data-en="Documentation Deploy">文档部署</span></span>
+      <span class="arrow">&#9654;</span>
+    </div>
+    <div class="collapsible-body"><div class="collapsible-body-inner">
+      <p data-zh="使用 mdbook 构建英文和中文 (zh-CN) 文档，部署到 GitHub Pages。支持 admonish 插件、cmdrun 执行、目录和国际化。" data-en="Builds English and Chinese (zh-CN) docs with mdbook, deploys to GitHub Pages. Supports admonish, cmdrun, TOC and i18n plugins.">mdbook 构建多语言文档，部署到 GitHub Pages。</p>
+    </div></div>
+  </div>
+
+  <div class="collapsible">
+    <div class="collapsible-header">
+      <span>new_version.yaml — <span data-zh="新版本" data-en="New Version">新版本</span></span>
+      <span class="arrow">&#9654;</span>
+    </div>
+    <div class="collapsible-body"><div class="collapsible-body-inner">
+      <p data-zh="手动触发。可选更新 submodules 和/或发布新版本。发布前先测试构建确保不破坏现有功能。" data-en="Manual trigger. Optionally updates submodules and/or releases new version. Tests build before release to prevent regressions.">手动触发。可选更新 submodules、先测试再发布。</p>
+    </div></div>
+  </div>
+</section>
+
+<!-- ==================== DEV ENVIRONMENT ==================== -->
+<section id="dev">
+  <h2>&#128736;&#65039; <span data-zh="开发环境" data-en="Development Environment">开发环境</span></h2>
+
+  <div class="tabs" data-group="dev">
+    <div class="tab active" data-tab="devcontainer">DevContainer</div>
+    <div class="tab" data-tab="nix">Nix devenv</div>
+    <div class="tab" data-tab="hooks" data-zh="代码质量" data-en="Code Quality">代码质量</div>
+  </div>
+
+  <div class="tab-content active" data-group="dev" data-tab="devcontainer">
+    <div class="code-block">
+      <div class="code-header"><span>.devcontainer/devcontainer.json</span></div>
+<pre><code><span class="cm">// 基于 Debian Bookworm 的开发容器</span>
+{
+  <span class="str">"image"</span>: <span class="str">"mcr.microsoft.com/devcontainers/base:bookworm"</span>,
+  <span class="str">"features"</span>: {
+    <span class="str">"nix"</span>: { <span class="str">"version"</span>: <span class="str">"latest"</span> },
+    <span class="str">"cachix"</span>: {}, <span class="str">"direnv"</span>: {}, <span class="str">"devenv"</span>: {}
+  },
+  <span class="str">"capAdd"</span>: [<span class="str">"SYS_ADMIN"</span>],  <span class="cm">// 用于磁盘镜像操作</span>
+  <span class="str">"mounts"</span>: [<span class="str">"/dev:/dev"</span>],   <span class="cm">// 块设备访问</span>
+  <span class="str">"postCreateCommand"</span>: <span class="str">"rsdk setup"</span>
+}</code></pre>
+    </div>
+  </div>
+
+  <div class="tab-content" data-group="dev" data-tab="nix">
+    <div class="code-block">
+      <div class="code-header"><span>devenv.nix</span></div>
+<pre><code><span class="cm"># Nix Flake 开发环境</span>
+{
+  <span class="var">packages</span> = [
+    aptly cargo commitizen dosfstools file git gh
+    jq mdbook parted util-linux wget xz yq zx
+  ];
+  <span class="var">languages.javascript</span>.enable = <span class="kw">true</span>;
+  <span class="var">languages.jsonnet</span>.enable = <span class="kw">true</span>;
+  <span class="var">enterShell</span> = <span class="str">"rsdk welcome"</span>;
+}</code></pre>
+    </div>
+  </div>
+
+  <div class="tab-content" data-group="dev" data-tab="hooks">
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th data-zh="钩子" data-en="Hook">钩子</th><th data-zh="用途" data-en="Purpose">用途</th></tr></thead>
+        <tbody>
+          <tr><td><strong>commitizen</strong></td><td data-zh="Conventional Commits 格式验证" data-en="Conventional Commits format validation">Conventional Commits 格式验证</td></tr>
+          <tr><td><strong>shellcheck</strong></td><td data-zh="Shell 脚本静态检查 (带 -x 选项)" data-en="Shell script linting (with -x flag)">Shell 脚本静态检查</td></tr>
+          <tr><td><strong>shfmt</strong></td><td data-zh="Shell 脚本格式化" data-en="Shell script formatting">Shell 脚本格式化</td></tr>
+          <tr><td><strong>statix</strong></td><td data-zh="Nix 代码静态检查" data-en="Nix code linting">Nix 代码静态检查</td></tr>
+          <tr><td><strong>typos</strong></td><td data-zh="拼写检查" data-en="Spell checking">拼写检查</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== MAINTENANCE ==================== -->
+<section id="maintain">
+  <h2>&#128221; <span data-zh="维护指南" data-en="Maintenance Guide">维护指南</span></h2>
+
+  <div class="collapsible open">
+    <div class="collapsible-header">
+      <span data-zh="添加新产品" data-en="Adding a New Product">添加新产品</span>
+      <span class="arrow">&#9654;</span>
+    </div>
+    <div class="collapsible-body"><div class="collapsible-body-inner">
+      <p data-zh="1. 在 src/share/rsdk/configs/products.json 中添加产品条目：" data-en="1. Add product entry to src/share/rsdk/configs/products.json:">1. 在 products.json 中添加产品条目：</p>
+      <div class="code-block"><div class="code-header"><span>products.json</span><button class="copy-btn" onclick="copyCode(this)">Copy</button></div>
+<pre><code>{
+  <span class="str">"product"</span>: <span class="str">"rock-7a"</span>,
+  <span class="str">"product_name"</span>: <span class="str">"ROCK 7A"</span>,
+  <span class="str">"product_full_name"</span>: <span class="str">"ROCK 7A"</span>,
+  <span class="str">"soc"</span>: <span class="str">"rk3588"</span>,
+  <span class="str">"sector_size"</span>: [512],
+  <span class="str">"supported_suite"</span>: [<span class="str">"bookworm"</span>],
+  <span class="str">"supported_edition"</span>: [<span class="str">"kde"</span>]
+}</code></pre></div>
+      <p data-zh="2. 如果 SoC 已存在于 socs.json 中，无需额外修改。否则需要添加新 SoC 及其家族信息。" data-en="2. If the SoC exists in socs.json, no further changes needed. Otherwise add new SoC and family info.">2. 如果 SoC 已存在于 socs.json 中，无需额外修改。</p>
+      <p data-zh="3. 运行 rsdk infra-product-update 生成产品构建仓库。" data-en="3. Run rsdk infra-product-update to generate the product build repo.">3. 运行 rsdk infra-product-update 生成产品构建仓库。</p>
+      <p data-zh="4. 测试构建：rsdk build rock-7a" data-en="4. Test build: rsdk build rock-7a">4. 测试构建：rsdk build rock-7a</p>
+    </div></div>
+  </div>
+
+  <div class="collapsible">
+    <div class="collapsible-header">
+      <span data-zh="添加新 SoC 家族" data-en="Adding a New SoC Family">添加新 SoC 家族</span>
+      <span class="arrow">&#9654;</span>
+    </div>
+    <div class="collapsible-body"><div class="collapsible-body-inner">
+      <p data-zh="1. 在 socs.json 中添加家族定义，包含 soc_family、partition_table_type (gpt/mbr)、firmware_type (u-boot/edk2)、soc_list 等字段。" data-en="1. Add family definition to socs.json with soc_family, partition_table_type (gpt/mbr), firmware_type (u-boot/edk2), soc_list fields.">1. 在 socs.json 中添加家族定义。</p>
+      <p data-zh="2. 如果固件类型为 edk2，需要确认 image.jsonnet 中的 EDK2 分支逻辑已覆盖。" data-en="2. For edk2 firmware type, verify image.jsonnet EDK2 branch logic covers the new family.">2. 确认 image.jsonnet 中的条件分支已覆盖新家族。</p>
+      <p data-zh="3. 如果需要额外 PPA (如 Qualcomm)，在 socs.json 中添加 extra_ppa 字段。" data-en="3. If extra PPA needed (like Qualcomm), add extra_ppa field to socs.json.">3. 如需额外 PPA，添加 extra_ppa 字段。</p>
+      <p data-zh="4. 更新 infra-package 模板以支持新家族的内核/固件打包。" data-en="4. Update infra-package templates for new family's kernel/firmware packaging.">4. 更新 infra-package 模板。</p>
+    </div></div>
+  </div>
+
+  <div class="collapsible">
+    <div class="collapsible-header">
+      <span data-zh="添加新桌面版本" data-en="Adding a New Desktop Edition">添加新桌面版本</span>
+      <span class="arrow">&#9654;</span>
+    </div>
+    <div class="collapsible-body"><div class="collapsible-body-inner">
+      <p data-zh="1. 在 src/share/rsdk/build/mod/packages/ 下创建新的 .libjsonnet 文件 (如 lxde.libjsonnet)。" data-en="1. Create a new .libjsonnet file under src/share/rsdk/build/mod/packages/ (e.g. lxde.libjsonnet).">1. 创建 packages/lxde.libjsonnet。</p>
+      <p data-zh="2. 在 packages.libjsonnet 中添加对应的路由分支。" data-en="2. Add routing branch in packages.libjsonnet.">2. 在 packages.libjsonnet 中添加路由分支。</p>
+      <p data-zh="3. 在 products.json 中将需要的产品的 supported_edition 添加新版本。" data-en="3. Add new edition to supported_edition in products.json for target products.">3. 在 products.json 中添加新 edition。</p>
+    </div></div>
+  </div>
+
+  <div class="collapsible">
+    <div class="collapsible-header">
+      <span data-zh="添加新发行版" data-en="Adding a New Distribution">添加新发行版</span>
+      <span class="arrow">&#9654;</span>
+    </div>
+    <div class="collapsible-body"><div class="collapsible-body-inner">
+      <p data-zh="1. 在 distributions.json 中的 suites 和 supported_suites 中添加新版本代号。" data-en="1. Add new codename to suites and supported_suites in distributions.json.">1. 更新 distributions.json。</p>
+      <p data-zh="2. 检查 distro.libjsonnet 的 distro_check 逻辑是否已覆盖 (区分 Debian/Ubuntu)。" data-en="2. Check distro.libjsonnet distro_check logic covers the new suite.">2. 检查 distro.libjsonnet 逻辑。</p>
+      <p data-zh="3. 更新 socs.json 中各家族的 soc_install_recommends。" data-en="3. Update soc_install_recommends in socs.json for each family.">3. 更新 soc_install_recommends。</p>
+      <p data-zh="4. 运行 rsdk infra-repo-update 创建新的 APT 仓库。" data-en="4. Run rsdk infra-repo-update to create new APT repos.">4. 运行 rsdk infra-repo-update。</p>
+    </div></div>
+  </div>
+
+  <div class="collapsible">
+    <div class="collapsible-header">
+      <span data-zh="发布新版本" data-en="Releasing a New Version">发布新版本</span>
+      <span class="arrow">&#9654;</span>
+    </div>
+    <div class="collapsible-body"><div class="collapsible-body-inner">
+      <p data-zh="1. 确保所有改动已合入主分支并通过 CI。" data-en="1. Ensure all changes are merged and CI passes.">1. 确保 CI 通过。</p>
+      <p data-zh="2. 手动触发 new_version.yaml workflow（可选择是否更新 submodules）。" data-en="2. Manually trigger new_version.yaml workflow (optionally update submodules).">2. 触发 new_version.yaml。</p>
+      <p data-zh="3. workflow 自动执行：测试构建 → 更新 debian/changelog → 创建 tag → 触发 release.yaml → 构建 deb → 发布 GitHub Release → 更新 APT 仓库。" data-en="3. Workflow auto-executes: test build → update changelog → create tag → trigger release.yaml → build deb → publish GitHub Release → update APT repos.">3. 自动执行完整发布流程。</p>
+    </div></div>
+  </div>
+
+  <div class="collapsible">
+    <div class="collapsible-header">
+      <span data-zh="调试构建问题" data-en="Debugging Build Issues">调试构建问题</span>
+      <span class="arrow">&#9654;</span>
+    </div>
+    <div class="collapsible-body"><div class="collapsible-body-inner">
+      <div class="code-block"><div class="code-header"><span data-zh="调试命令" data-en="Debug Commands">调试命令</span><button class="copy-btn" onclick="copyCode(this)">Copy</button></div>
+<pre><code><span class="cm"># Debug 模式：输出详细日志，rootfs 保留为目录</span>
+$ rsdk build --debug rock-5b
+
+<span class="cm"># Dry-run：仅生成配置，不执行构建</span>
+$ rsdk build --dry-run rock-5b
+<span class="cm"># 查看生成的 rootfs.json 和 build-image 脚本在 /tmp/rsdk.* 目录</span>
+
+<span class="cm"># 使用测试 APT 源构建</span>
+$ rsdk build --test-repo rock-5b
+
+<span class="cm"># 使用镜像站加速</span>
+$ rsdk build -m https://mirrors.tuna.tsinghua.edu.cn rock-5b
+
+<span class="cm"># 覆盖内核版本</span>
+$ rsdk build -k linux-image-5.10.160-custom rock-5b
+
+<span class="cm"># Chroot 进已构建的镜像进行检查</span>
+$ rsdk chroot out/rock-5b_bookworm_kde/output.img</code></pre></div>
+    </div></div>
+  </div>
+</section>
+
+<!-- ==================== FAQ ==================== -->
+<section id="faq">
+  <h2>&#10067; <span data-zh="常见问题" data-en="FAQ">常见问题</span></h2>
+
+  <div class="collapsible">
+    <div class="collapsible-header">
+      <span data-zh="Q: 为什么选择 Jsonnet 而不是 Jinja2 或 YAML?" data-en="Q: Why Jsonnet instead of Jinja2 or YAML?">Q: 为什么选择 Jsonnet 而不是 Jinja2 或 YAML?</span>
+      <span class="arrow">&#9654;</span>
+    </div>
+    <div class="collapsible-body"><div class="collapsible-body-inner">
+      <p data-zh="Jsonnet 支持函数、条件、导入和对象组合 (+)，同时输出纯 JSON，可直接被 bdebstrap 消费。相比 Jinja2，Jsonnet 是无副作用的配置语言，避免模板中嵌入逻辑导致的维护噩梦。相比 YAML，Jsonnet 避免了锚点/别名的局限性，支持真正的模块化。" data-en="Jsonnet supports functions, conditions, imports, and object composition (+), outputting pure JSON directly consumed by bdebstrap. Compared to Jinja2, Jsonnet is a side-effect-free config language avoiding template logic maintenance nightmares. Compared to YAML, it avoids anchor/alias limitations with true modularity.">Jsonnet 支持函数、条件、导入和对象组合，输出纯 JSON 可被 bdebstrap 直接消费。无副作用的配置语言更适合此场景。</p>
+    </div></div>
+  </div>
+
+  <div class="collapsible">
+    <div class="collapsible-header">
+      <span data-zh="Q: 为什么用 bdebstrap 而不是直接用 debootstrap?" data-en="Q: Why bdebstrap instead of debootstrap directly?">Q: 为什么用 bdebstrap 而不是直接用 debootstrap?</span>
+      <span class="arrow">&#9654;</span>
+    </div>
+    <div class="collapsible-body"><div class="collapsible-body-inner">
+      <p data-zh="bdebstrap 封装了 mmdebstrap，提供 JSON 声明式配置接口，支持 setup-hooks、essential-hooks、customize-hooks、cleanup-hooks 四阶段钩子，与 Jsonnet 的 JSON 输出无缝衔接。mmdebstrap 本身也比 debootstrap 更快、更灵活。" data-en="bdebstrap wraps mmdebstrap with a JSON declarative config interface, supporting four-stage hooks (setup, essential, customize, cleanup), seamlessly integrating with Jsonnet's JSON output. mmdebstrap is also faster and more flexible than debootstrap.">bdebstrap 提供声明式 JSON 配置，四阶段钩子系统，与 Jsonnet 无缝衔接。</p>
+    </div></div>
+  </div>
+
+  <div class="collapsible">
+    <div class="collapsible-header">
+      <span data-zh="Q: 为什么用 guestfish 而不是 losetup + mount?" data-en="Q: Why guestfish instead of losetup + mount?">Q: 为什么用 guestfish 而不是 losetup + mount?</span>
+      <span class="arrow">&#9654;</span>
+    </div>
+    <div class="collapsible-body"><div class="collapsible-body-inner">
+      <p data-zh="guestfish (libguestfs) 在隔离的 QEMU 虚拟机中操作磁盘镜像，不需要 root 权限挂载循环设备，避免了 losetup 的竞争条件，且操作完成后自动清理。生成的 guestfish 脚本可被 Jsonnet 模板化，支持条件分区方案。" data-en="guestfish (libguestfs) operates disk images in an isolated QEMU VM, avoiding root-mount loop devices and race conditions. Auto-cleanup on completion. Generated guestfish scripts can be Jsonnet-templated for conditional partition schemes.">guestfish 在隔离虚拟机中操作，无需 root 挂载，避免竞争条件，支持模板化。</p>
+    </div></div>
+  </div>
+
+  <div class="collapsible">
+    <div class="collapsible-header">
+      <span data-zh="Q: 如何保证构建的可重现性?" data-en="Q: How is build reproducibility ensured?">Q: 如何保证构建的可重现性?</span>
+      <span class="arrow">&#9654;</span>
+    </div>
+    <div class="collapsible-body"><div class="collapsible-body-inner">
+      <p data-zh="多重保障：1) Nix devenv 锁定工具链版本 (devenv.lock)；2) DevContainer 统一开发环境；3) --snapshot 参数使用 Debian snapshot 服务冻结包版本；4) pkgs.json 记录 Radxa APT 仓库的包快照；5) bdebstrap 的声明式配置减少手动脚本的不确定性。" data-en="Multiple guarantees: 1) Nix devenv locks toolchain versions; 2) DevContainer unifies dev environment; 3) --snapshot uses Debian snapshot service for package freezing; 4) pkgs.json records Radxa APT snapshots; 5) bdebstrap's declarative config reduces manual script uncertainty.">Nix devenv + DevContainer + Debian snapshot + pkgs.json + 声明式 bdebstrap 多重保障。</p>
+    </div></div>
+  </div>
+
+  <div class="collapsible">
+    <div class="collapsible-header">
+      <span data-zh="Q: rsdk-chroot 和 rsdk-install 为什么共享代码?" data-en="Q: Why do rsdk-chroot and rsdk-install share code?">Q: rsdk-chroot 和 rsdk-install 为什么共享代码?</span>
+      <span class="arrow">&#9654;</span>
+    </div>
+    <div class="collapsible-body"><div class="collapsible-body-inner">
+      <p data-zh="两个命令共享磁盘/镜像挂载逻辑（支持文件镜像、块设备、目录，兼容多种分区布局），通过 $SCRIPT_NAME 区分行为。chroot 启动交互式 shell，install 根据文件类型 (.deb/.dtb/.dtbo) 执行安装。这种设计避免了挂载逻辑的重复。" data-en="Both commands share disk/image mounting logic (supporting file images, block devices, directories, multiple partition layouts), distinguished by $SCRIPT_NAME. chroot launches an interactive shell; install performs type-specific installation (.deb/.dtb/.dtbo). This avoids duplicating mount logic.">共享挂载逻辑，通过 $SCRIPT_NAME 区分行为，避免代码重复。</p>
+    </div></div>
+  </div>
+</section>
+
+<!-- Footer -->
+<div style="text-align:center; padding:40px 0; color:var(--text-muted); font-size:.85em; border-top:1px solid var(--border); margin-top:40px">
+  <p>RSDK Architecture Documentation &mdash; Auto-generated from source code analysis</p>
+  <p>Radxa Computer Co., Ltd &mdash; GPLv3+</p>
+</div>
+
+</div><!-- /content -->
+</div><!-- /main -->
+
+<script src="app.js"></script>
+</body>
+</html>
